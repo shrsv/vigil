@@ -61,3 +61,13 @@ func TestMutedAndFilledStayQuiet(t *testing.T) {
 		t.Fatalf("filled: %+v", a)
 	}
 }
+
+func TestPromptsForTheSlotEndingAtMidnight(t *testing.T) {
+	var s Scheduler
+	set := domain.DefaultSettings()
+	set.DayEndMin = 24 * 60
+	s.Step(at(23, 45), set, nil, false, false)
+	if a := s.Step(at(24, 0), set, nil, false, false); a.Kind != Prompt || !a.Slot.End.Equal(at(24, 0)) {
+		t.Fatalf("got %+v", a)
+	}
+}

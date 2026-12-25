@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/shrsv/vigil/internal/dismiss"
 	"github.com/shrsv/vigil/internal/domain"
 	"github.com/shrsv/vigil/internal/platform"
 	"github.com/shrsv/vigil/internal/scheduler"
@@ -42,6 +43,20 @@ func (v *Vigil) start(publicKey []byte) {
 	go v.schedule()
 	go v.autoUpdate(publicKey)
 	go v.syncLoop()
+	go v.dismissQuick()
+}
+
+// dismissQuick puts Quick Entry away in the tray once something else is
+// clicked. It looks at the window instead of trusting focus events, which also
+// arrive while the window is still opening.
+func (v *Vigil) dismissQuick() {
+	var watch dismiss.Watcher
+	for range time.Tick(150 * time.Millisecond) {
+		visible := v.quick.IsVisible()
+		if watch.Left(visible, visible && v.quick.IsFocused()) {
+			v.quick.Hide()
+		}
+	}
 }
 
 // registerActions defines the reply box and buttons of slot notifications.
@@ -99,7 +114,7 @@ func (v *Vigil) schedule() {
 			log.Printf("scheduler: %v", err)
 			continue
 		}
-		entries, err := v.store.Day(now)
+		entries, err := v.store.Recent(now)
 		if err != nil {
 			log.Printf("scheduler: %v", err)
 			continue
@@ -126,8 +141,13 @@ func (v *Vigil) notify(a scheduler.Action, set domain.Settings) {
 	case scheduler.Prompt:
 		err = v.sendPrompt(set, a.Slot, strconv.FormatInt(a.Slot.Start.Unix(), 10))
 	case scheduler.Summary:
+		var data map[string]any
+		if a.Slot.Start.Day() != time.Now().Day() {
+			data = map[string]any{"slot": strconv.FormatInt(a.Slot.Start.Unix(), 10)}
+		}
 		err = v.notifier.SendNotification(notifications.NotificationOptions{
 			ID:    "summary",
+			Data:  data,
 			Title: domain.Render(set.SummaryTitle, v.values(set, a.Slot)),
 			Body:  "Click to fill them in.",
 			Sound: sound(set),
@@ -141,7 +161,7 @@ func (v *Vigil) notify(a scheduler.Action, set domain.Settings) {
 // values fills the notification variables from today's entries.
 func (v *Vigil) values(set domain.Settings, slot domain.Slot) map[string]string {
 	now := time.Now()
-	entries, err := v.store.Day(now)
+	entries, err := v.store.Recent(now)
 	if err != nil {
 		log.Printf("notification wording: %v", err)
 	}

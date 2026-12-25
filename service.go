@@ -166,6 +166,12 @@ func (v *Vigil) SetConscious(start int64, conscious string) error {
 	return v.patch(start, nil, &conscious)
 }
 
+// Clear removes both the text and the answer of a slot.
+func (v *Vigil) Clear(start int64) error {
+	var none string
+	return v.patch(start, &none, &none)
+}
+
 // Fill applies the non-empty values to several slots at once.
 func (v *Vigil) Fill(starts []int64, text, conscious string) error {
 	var t, c *string

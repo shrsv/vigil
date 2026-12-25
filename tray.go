@@ -194,7 +194,7 @@ func (v *Vigil) refreshTray() {
 		return
 	}
 	now := time.Now()
-	entries, err := v.store.Day(now)
+	entries, err := v.store.Recent(now)
 	if err != nil {
 		return
 	}

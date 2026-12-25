@@ -90,6 +90,14 @@ func (s *Store) Day(t time.Time) ([]domain.Entry, error) {
 	return s.Range(start, start.AddDate(0, 0, 1))
 }
 
+// Recent returns the entries of t's local day and the day before, which is
+// still being asked about just after midnight.
+func (s *Store) Recent(t time.Time) ([]domain.Entry, error) {
+	y, m, d := t.Date()
+	start := time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+	return s.Range(start.AddDate(0, 0, -1), start.AddDate(0, 0, 1))
+}
+
 func (s *Store) Settings() (domain.Settings, error) {
 	out := domain.DefaultSettings()
 	var raw string

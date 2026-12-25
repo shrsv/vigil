@@ -190,10 +190,22 @@ func Covering(entries []Entry, t time.Time) (Entry, bool) {
 	return Entry{}, false
 }
 
-// Pending returns today's slots that have ended and have nothing recorded.
+// AskingDay is the day whose slots Vigil asks about at now. A last slot that
+// ends at midnight ends on the next day, so for one slot length after midnight
+// this is still the day before.
+func AskingDay(now time.Time, s Settings) time.Time {
+	y, m, d := now.Date()
+	midnight := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	if s.DayEndMin == 24*60 && now.Sub(midnight) < time.Duration(s.SlotMinutes)*time.Minute {
+		return midnight.AddDate(0, 0, -1)
+	}
+	return now
+}
+
+// Pending returns the slots of the asking day that have ended and have nothing recorded.
 func Pending(now time.Time, s Settings, entries []Entry) []Slot {
 	var out []Slot
-	for _, slot := range DaySlots(now, s) {
+	for _, slot := range DaySlots(AskingDay(now, s), s) {
 		if slot.End.After(now) {
 			break
 		}
@@ -204,11 +216,11 @@ func Pending(now time.Time, s Settings, entries []Entry) []Slot {
 	return out
 }
 
-// LastEnded returns today's most recently ended slot.
+// LastEnded returns the asking day's most recently ended slot.
 func LastEnded(now time.Time, s Settings) (Slot, bool) {
 	var last Slot
 	found := false
-	for _, slot := range DaySlots(now, s) {
+	for _, slot := range DaySlots(AskingDay(now, s), s) {
 		if slot.End.After(now) {
 			break
 		}

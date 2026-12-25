@@ -14,10 +14,11 @@ const COLUMNS = "grid grid-cols-[4.5rem_minmax(0,1fr)_11.5rem] items-center gap-
 const KEYS: [string, string][] = [
   ["j / k, ↓ / ↑", "Next / previous slot"],
   ["Enter or i", "Write in the slot"],
-  ["Enter (writing)", "Save and go down"],
+  ["Enter (writing)", "Save and stay on the slot"],
+  ["Tab / Shift + Tab (writing)", "Save and write in the next / previous slot"],
   ["Esc", "Stop writing, then hide the window"],
   ["1 / 2 / 3", "Yes / Kind of / No, again to clear (Alt+number while writing)"],
-  ["0", "Clear the answer"],
+  ["0", "Clear the slot: text and answer (u brings it back)"],
   ["Shift + ↓ / ↑ or click", "Select a range, then write or answer"],
   ["V, then j / k", "Vim-style line selection; y copies, Esc leaves"],
   ["Ctrl + click", "Add or remove one slot"],
@@ -266,11 +267,12 @@ export function DayBoard({ quick }: { quick: boolean }) {
         commit();
       } else if (e.key === "Enter" || e.key === "Tab") {
         stop();
-        const step = e.shiftKey ? -1 : 1;
-        const next = slots[index + step];
         commit();
-        move(index + step);
-        if (e.key === "Tab") startEdit(next);
+        if (e.key === "Tab") {
+          const to = index + (e.shiftKey ? -1 : 1);
+          move(to);
+          startEdit(slots[to]);
+        }
       }
       return;
     }
@@ -309,7 +311,9 @@ export function DayBoard({ quick }: { quick: boolean }) {
       "2": () => answer("kind_of"),
       "3": () => answer("no"),
       "0": () => {
-        if (selection.length && !everything) save(selection, { conscious: "" });
+        if (selection.length === 0) return;
+        if (everything) return setNotice("The whole day is selected for copying. Press Esc to clear slots.");
+        save(selection, { text: "", conscious: "" });
       },
       y: () => {
         if (visual) return setCopying(true); // as in vim, y takes the selection
@@ -426,7 +430,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
               ].join(" ")}
             >
               <span role="gridcell" className={`text-sm tabular-nums select-none ${slot.pending ? "font-semibold" : "text-muted-foreground"}`}>
-                {slot.label}
+                {slot.end}
                 {slot.current && <span className="text-primary block text-[10px] font-bold uppercase">now</span>}
               </span>
               <div role="gridcell" className="min-w-0">
@@ -434,7 +438,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
                   <Input
                     autoFocus
                     value={edit.draft}
-                    aria-label={`What did you do at ${slot.label}?`}
+                    aria-label={`What did you do from ${slot.label} to ${slot.end}?`}
                     onChange={(e) => setEdit({ ...edit, draft: e.target.value })}
                     onBlur={commit}
                   />
@@ -485,12 +489,12 @@ export function DayBoard({ quick }: { quick: boolean }) {
         <p className="text-muted-foreground mr-auto min-w-0 truncate text-xs" role="status">
           {notice ||
             (edit
-              ? "Enter save and go down · Esc stop writing · Alt+1/2/3 answer"
+              ? "Enter save · Tab save and write next · Alt+1/2/3 answer"
               : visual
                 ? `-- VISUAL -- ${selection.length} selected · j/k extend · y copy · Esc leave`
                 : selection.length > 1
                 ? `${selection.length} slots selected · Ctrl+C copy · Esc clear`
-                : "j/k move · Enter write · 1/2/3 answer · h/l day · t now · ? all keys · Esc hide")}
+                : "j/k move · Enter write · 1/2/3 answer · 0 clear · h/l day · t now · ? all keys · Esc hide")}
         </p>
         <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo (u or Ctrl+Z)" disabled={!canUndo} onClick={() => goBack(true)}>
           <Undo2 />

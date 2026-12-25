@@ -66,8 +66,11 @@ export function useDay(date: string) {
       setDay((d) => d && { ...d, slots: (d.slots ?? []).map((s) => (starts.includes(s.start) ? { ...s, ...change } : s)) });
       // Fill skips empty values, so clearing an answer goes slot by slot.
       const clearing = change.conscious === "";
-      const request =
-        starts.length === 1 || clearing
+      // Both at once, so that a longer entry is cleared as one.
+      const wiping = change.text === "" && clearing;
+      const request = wiping
+        ? Promise.all(starts.map((start) => Vigil.Clear(start)))
+        : starts.length === 1 || clearing
           ? Promise.all(
               starts.flatMap((start) => [
                 change.text === undefined ? null : Vigil.SetText(start, change.text),

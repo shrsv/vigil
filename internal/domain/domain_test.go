@@ -94,3 +94,21 @@ func TestAllSlots(t *testing.T) {
 		t.Fatalf("misaligned: %v", first)
 	}
 }
+
+func TestLastSlotEndingAtMidnightIsAskedAbout(t *testing.T) {
+	s := DefaultSettings()
+	s.DayEndMin = 24 * 60
+	now := at(0, 0).AddDate(0, 0, 1)
+	last, ok := LastEnded(now, s)
+	if !ok || !last.End.Equal(now) || !last.Start.Equal(at(23, 45)) {
+		t.Fatalf("got %v %v", last, ok)
+	}
+	entries := []Entry{{SlotStart: at(23, 45).Unix(), DurationMin: 15, Conscious: Yes}}
+	v := Values(now, s, entries, last)
+	if v["yes"] != "1" || v["date"] != "25 December" {
+		t.Fatalf("got %v", v)
+	}
+	if _, ok := LastEnded(now.Add(15*time.Minute), s); ok {
+		t.Fatal("yesterday is over after one slot length")
+	}
+}

@@ -45,7 +45,8 @@ var Variables = []Variable{
 func Values(now time.Time, s Settings, entries []Entry, slot Slot) map[string]string {
 	var yes, kindOf, no, filled, elapsed, scored, left, streak int
 	last := ""
-	all := DaySlots(now, s)
+	day := AskingDay(now, s)
+	all := DaySlots(day, s)
 	for _, sl := range all {
 		e, ok := Covering(entries, sl.Start)
 		if ok {
@@ -95,7 +96,7 @@ func Values(now time.Time, s Settings, entries []Entry, slot Slot) map[string]st
 	n := strconv.Itoa
 	return map[string]string{
 		"start": slot.Start.Format("15:04"), "end": slot.End.Format("15:04"),
-		"weekday": now.Format("Monday"), "date": now.Format("2 January"),
+		"weekday": day.Format("Monday"), "date": day.Format("2 January"),
 		"success":     share(float64(yes), scored),
 		"score":       share(float64(yes)+float64(kindOf)/2, scored),
 		"kindof_rate": share(float64(kindOf), scored),

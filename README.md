@@ -111,8 +111,9 @@ Removing someone signs them out at once. See [how sync works](docs/sync.md).
 | Key | Does |
 |---|---|
 | `j` / `k`, `↓` / `↑` | Next / previous slot |
-| `Enter` | Write in the slot; press again to save and move down |
+| `Enter` | Write in the slot; press again to save and stay there |
 | `1` `2` `3` | Yes / Kind of / No; press again to clear (`Alt`+number while writing) |
+| `0` | Clear the slot: text and answer |
 | `Shift` + `↓` / `↑`, or `Shift`+click | Select a range |
 | `Ctrl`+click | Add or remove one slot |
 | `Ctrl+A` | Select the whole day, to copy it |
@@ -125,6 +126,8 @@ Removing someone signs them out at once. See [how sync works](docs/sync.md).
 | `Ctrl+R`, `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
 | `?` | All shortcuts |
 | `Esc` | Stop writing, then hide |
+
+Clicking anywhere outside Quick Entry also puts it away in the tray.
 
 ## Questions
 
