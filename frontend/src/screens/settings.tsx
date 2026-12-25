@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Vigil, type Status } from "@/lib/vigil";
+import { loadTheme, showTheme } from "@/lib/theme";
 import { SyncPanel } from "@/components/account";
 import { Data } from "@/screens/data";
 import { Team } from "@/screens/team";
@@ -24,6 +25,11 @@ const ANIMATIONS = [
   { value: "blink", label: "Blink" },
   { value: "pulse", label: "Pulse (smooth fade)" },
   { value: "still", label: "Colour change only" },
+];
+const THEMES = [
+  { value: "system", label: "Same as the system" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
 ];
 const COLORS = [
   ["idleColor", "All caught up"],
@@ -59,7 +65,10 @@ export function Settings({ status }: { status: Status | null }) {
       setMessage("Updated from another computer.");
     });
     Vigil.Autostart().then(setAutostart).catch(() => {});
-    return off;
+    return () => {
+      off();
+      loadTheme(); // drops a preview that was not saved
+    };
   }, []);
 
   if (!values) return <p className="text-muted-foreground">{message || "Loading…"}</p>;
@@ -82,6 +91,19 @@ export function Settings({ status }: { status: Status | null }) {
         run(Vigil.SaveSettings(values), "Saved.");
       }}
     >
+      <Section title="Appearance">
+        <Field label="Theme" hint="Shown at once. Press Save to keep it.">
+          <Pick
+            items={THEMES}
+            value={values.theme}
+            onChange={(v) => {
+              set({ theme: v });
+              showTheme(v);
+            }}
+          />
+        </Field>
+      </Section>
+
       <Section title="Sync">
         <SyncPanel />
       </Section>

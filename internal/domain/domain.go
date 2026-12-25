@@ -41,6 +41,7 @@ type Settings struct {
 	Notifications bool   `json:"notifications"`
 	Sound         bool   `json:"sound"`
 	AutoUpdate    bool   `json:"autoUpdate"` // restart into new versions when idle
+	Theme         string `json:"theme"`
 
 	// Notification wording; see Variables for the {placeholders}.
 	NotifyTitle      string `json:"notifyTitle"`
@@ -50,6 +51,13 @@ type Settings struct {
 
 	Tray TraySettings `json:"tray"`
 }
+
+// Themes.
+const (
+	SystemTheme = "system"
+	LightTheme  = "light"
+	DarkTheme   = "dark"
+)
 
 // Tray icon animations.
 const (
@@ -92,6 +100,7 @@ func DefaultSettings() Settings {
 		Notifications: true,
 		Sound:         true,
 		AutoUpdate:    true,
+		Theme:         SystemTheme,
 
 		NotifyTitle:      defaultTitle,
 		NotifyBody:       "",
@@ -124,6 +133,9 @@ func (s Settings) Validate() error {
 	}
 	if strings.TrimSpace(s.NotifyTitle) == "" || strings.TrimSpace(s.SummaryTitle) == "" {
 		return errors.New("notification titles cannot be empty")
+	}
+	if s.Theme != SystemTheme && s.Theme != LightTheme && s.Theme != DarkTheme {
+		return errors.New("unknown theme")
 	}
 	t := s.Tray
 	if t.Animation != Blink && t.Animation != Pulse && t.Animation != Still {

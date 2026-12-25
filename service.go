@@ -223,6 +223,7 @@ func (v *Vigil) applySettings(set domain.Settings) {
 	v.watchHotkey(set.Hotkey)
 	v.registerActions(set)
 	v.tray.stop()
+	v.app.Event.Emit("theme")
 }
 
 func (v *Vigil) Status() Status {

@@ -156,6 +156,10 @@ to keep it visible.
 Yes. Choose the slot length (5 to 60 minutes), your working hours, the wording,
 the sound and how the tray icon behaves. The tray menu can pause it for an hour.
 
+**Is there a dark mode?**
+Yes. Vigil follows your system, or choose Light or Dark under **Settings,
+Appearance**.
+
 **How do I update?**
 You don't have to do anything. Vigil downloads new versions in the background and
 restarts into them while its windows are closed. You can turn that off in

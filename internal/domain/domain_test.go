@@ -49,6 +49,13 @@ func TestValidate(t *testing.T) {
 	if s.Validate() == nil {
 		t.Fatal("want error")
 	}
+	for theme, ok := range map[string]bool{SystemTheme: true, LightTheme: true, DarkTheme: true, "": false, "blue": false} {
+		s := DefaultSettings()
+		s.Theme = theme
+		if (s.Validate() == nil) != ok {
+			t.Errorf("theme %q: valid should be %v", theme, ok)
+		}
+	}
 }
 
 func TestRender(t *testing.T) {

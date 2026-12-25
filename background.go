@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/shrsv/vigil/internal/domain"
@@ -37,6 +38,7 @@ func (v *Vigil) start(publicKey []byte) {
 	}
 
 	v.refreshAutostart()
+	go platform.FollowDarkTheme(application.InvokeSync)
 	go v.schedule()
 	go v.autoUpdate(publicKey)
 	go v.syncLoop()
