@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Vigil, type Status } from "@/lib/vigil";
+import { SyncSection } from "@/screens/sync-section";
 import type { Settings as Values, TraySettings } from "../../bindings/github.com/shrsv/vigil/internal/domain";
 
 const SHORTCUTS = [
@@ -62,6 +63,8 @@ export function Settings({ status }: { status: Status | null }) {
         run(Vigil.SaveSettings(values), "Saved.");
       }}
     >
+      <SyncSection />
+
       <Section title="Schedule">
         <Field label="Slot length">
           <Pick items={LENGTHS} value={String(values.slotMinutes)} onChange={(v) => set({ slotMinutes: Number(v) })} />
@@ -134,6 +137,22 @@ export function Settings({ status }: { status: Status | null }) {
         <Field label="Start with Windows">
           <Switch checked={autostart} onCheckedChange={(on: boolean) => run(Vigil.SetAutostart(on).then(() => setAutostart(on)), "")} />
         </Field>
+        <Field label="Install updates" hint="Restarts into a new version while Vigil's windows are closed.">
+          <Switch checked={values.autoUpdate} onCheckedChange={(v: boolean) => set({ autoUpdate: v })} />
+        </Field>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setMessage("Checking…");
+            Vigil.CheckForUpdate().then(
+              (found) => setMessage(found ? `Version ${found} is ready.` : "You have the latest version."),
+              (e) => setMessage(String(e.message ?? e)),
+            );
+          }}
+        >
+          Check for updates
+        </Button>
       </Section>
 
       <div className="bg-background sticky bottom-0 flex items-center gap-3 border-t py-3">

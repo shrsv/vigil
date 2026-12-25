@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"log"
 	"math"
 	"strconv"
 	"sync"
@@ -36,6 +37,14 @@ func newTray(v *Vigil) *tray {
 		v.mu.Lock()
 		v.pausedUntil = time.Now().Add(time.Hour)
 		v.mu.Unlock()
+	})
+	menu.Add("Check for updates").OnClick(func(*application.Context) {
+		go func() {
+			v.showMain() // the update banner, or the settings, say what happened
+			if _, err := v.CheckForUpdate(); err != nil {
+				log.Printf("update: %v", err)
+			}
+		}()
 	})
 	menu.AddSeparator()
 	menu.Add("Quit").OnClick(func(*application.Context) { v.app.Quit() })

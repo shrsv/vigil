@@ -1,0 +1,327 @@
+// Package cloud signs in to a Vigil server and keeps the local database in
+// step with it.
+package cloud
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/shrsv/vigil/internal/domain"
+	"github.com/shrsv/vigil/internal/store"
+)
+
+// batch matches the server's limit on changes per request.
+const batch = 500
+
+const stateKey = "cloud"
+
+// ErrSignedOut means the server no longer accepts this sign-in.
+var ErrSignedOut = errors.New("sign in again to keep syncing")
+
+// Secrets protects the session token at rest.
+type Secrets interface {
+	Seal([]byte) ([]byte, error)
+	Open([]byte) ([]byte, error)
+}
+
+type state struct {
+	Server   string `json:"server"`
+	Email    string `json:"email"`
+	Token    []byte `json:"token"` // sealed; empty when signed out
+	Cursor   string `json:"cursor"`
+	LastSync int64  `json:"lastSync"` // unix seconds
+	// Owner is the account this computer's entries were synced to.
+	Owner string `json:"owner"`
+}
+
+// Status is what the UI shows.
+type Status struct {
+	Server    string `json:"server"`
+	Email     string `json:"email"`
+	SignedIn  bool   `json:"signedIn"`
+	SigningIn bool   `json:"signingIn"`
+	LastSync  int64  `json:"lastSync"`
+	Error     string `json:"error"`
+}
+
+type Client struct {
+	Store         *store.Store
+	Secrets       Secrets
+	DefaultServer string
+	Device        string
+	HTTP          *http.Client
+
+	mu        sync.Mutex // one sync, sign-in or sign-out writes state at a time
+	view      sync.Mutex // guards the two fields below
+	signingIn bool
+	lastError string
+}
+
+func (c *Client) load() (state, error) {
+	s := state{Server: c.DefaultServer}
+	err := c.Store.Get(stateKey, &s)
+	if s.Server == "" {
+		s.Server = c.DefaultServer
+	}
+	return s, err
+}
+
+func (c *Client) setError(err error) {
+	c.view.Lock()
+	defer c.view.Unlock()
+	c.lastError = ""
+	if err != nil {
+		c.lastError = err.Error()
+	}
+}
+
+func (c *Client) Status() (Status, error) {
+	s, err := c.load()
+	c.view.Lock()
+	defer c.view.Unlock()
+	return Status{
+		Server: s.Server, Email: s.Email, SignedIn: len(s.Token) > 0, SigningIn: c.signingIn,
+		LastSync: s.LastSync, Error: c.lastError,
+	}, err
+}
+
+// CleanServer checks a server address and removes trailing slashes.
+func CleanServer(server string) (string, error) {
+	server = strings.TrimRight(strings.TrimSpace(server), "/")
+	u, err := url.Parse(server)
+	local := err == nil && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
+	if err != nil || u.Host == "" || (u.Scheme != "https" && !(local && u.Scheme == "http")) {
+		return "", errors.New("enter the server address, starting with https://")
+	}
+	return server, nil
+}
+
+// SignIn opens the browser and waits for the server to send the user back to
+// this computer with a one-time code, bound to this attempt by PKCE.
+func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(string) error) (err error) {
+	server, err = CleanServer(server)
+	if err != nil {
+		return err
+	}
+	c.view.Lock()
+	if c.signingIn {
+		c.view.Unlock()
+		return errors.New("sign-in is already open in your browser")
+	}
+	c.signingIn = true
+	c.view.Unlock()
+	defer func() {
+		c.view.Lock()
+		c.signingIn = false
+		c.view.Unlock()
+		c.setError(err)
+	}()
+
+	var health struct {
+		SignIn []string `json:"signIn"`
+	}
+	if err := c.call(ctx, http.MethodGet, server+"/health", "", nil, &health); err != nil {
+		return fmt.Errorf("cannot reach the server: %w", err)
+	}
+	if len(health.SignIn) == 0 {
+		return errors.New("sign-in has not been set up on this server yet")
+	}
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	stateParam, verifier := random(), random()
+	codes := make(chan string, 1)
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.URL.Path != "/callback" || q.Get("state") != stateParam || q.Get("code") == "" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(w, `<!doctype html><title>Vigil</title><p style="font:18px system-ui;margin:3rem">You can close this tab and return to Vigil.</p>`)
+		select {
+		case codes <- q.Get("code"):
+		default:
+		}
+	})}
+	go srv.Serve(listener)
+	defer func() {
+		done, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		srv.Shutdown(done)
+	}()
+
+	challenge := sha256.Sum256([]byte(verifier))
+	start := server + "/auth/google/start?" + url.Values{
+		"redirect":  {"http://" + listener.Addr().String() + "/callback"},
+		"state":     {stateParam},
+		"challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])},
+	}.Encode()
+	if err := openBrowser(start); err != nil {
+		return fmt.Errorf("opening the browser: %w", err)
+	}
+
+	var code string
+	select {
+	case code = <-codes:
+	case <-ctx.Done():
+		return errors.New("sign-in was not completed in the browser")
+	}
+	var session struct {
+		Token string `json:"token"`
+		Email string `json:"email"`
+	}
+	body := map[string]string{"code": code, "verifier": verifier, "device": c.Device}
+	if err := c.call(ctx, http.MethodPost, server+"/auth/token", "", body, &session); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, err := c.load()
+	if err != nil {
+		return err
+	}
+	if s.Owner != "" && s.Owner != session.Email {
+		return fmt.Errorf("the entries on this computer belong to %s; sign in with that account", s.Owner)
+	}
+	sealed, err := c.Secrets.Seal([]byte(session.Token))
+	if err != nil {
+		return err
+	}
+	if err := c.Store.ResendAll(); err != nil {
+		return err
+	}
+	s.Server, s.Email, s.Owner, s.Token, s.Cursor = server, session.Email, session.Email, sealed, ""
+	return c.Store.Put(stateKey, s)
+}
+
+// SignOut forgets the session. Entries stay on this computer.
+func (c *Client) SignOut(ctx context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, err := c.load()
+	if err != nil {
+		return err
+	}
+	if token, err := c.Secrets.Open(s.Token); err == nil && len(token) > 0 {
+		// Best effort: signing out must work offline.
+		_ = c.call(ctx, http.MethodPost, s.Server+"/auth/logout", string(token), struct{}{}, nil)
+	}
+	s.Token, s.Email, s.Cursor, s.LastSync = nil, "", "", 0
+	c.setError(nil)
+	return c.Store.Put(stateKey, s)
+}
+
+// Sync sends local edits and applies remote ones. It does nothing when signed
+// out, and reports whether local entries changed.
+func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, err := c.load()
+	if err != nil || len(s.Token) == 0 {
+		return false, err
+	}
+	defer func() { c.setError(err) }()
+	token, err := c.Secrets.Open(s.Token)
+	if err != nil {
+		return false, fmt.Errorf("reading the saved sign-in: %w", err)
+	}
+
+	for {
+		sent, err := c.Store.Dirty(batch)
+		if err != nil {
+			return changed, err
+		}
+		var res struct {
+			Cursor  string         `json:"cursor"`
+			Changes []domain.Entry `json:"changes"`
+			More    bool           `json:"more"`
+		}
+		body := map[string]any{"cursor": s.Cursor, "changes": append([]domain.Entry{}, sent...)}
+		err = c.call(ctx, http.MethodPost, s.Server+"/v1/sync", string(token), body, &res)
+		if errors.Is(err, ErrSignedOut) {
+			s.Token, s.Email = nil, ""
+			return changed, errors.Join(ErrSignedOut, c.Store.Put(stateKey, s))
+		}
+		if err != nil {
+			return changed, err
+		}
+		applied, err := c.Store.Synced(sent, res.Changes)
+		if err != nil {
+			return changed, err
+		}
+		changed = changed || applied
+		s.Cursor, s.LastSync = res.Cursor, time.Now().Unix()
+		if err := c.Store.Put(stateKey, s); err != nil {
+			return changed, err
+		}
+		if !res.More && len(sent) < batch {
+			return changed, nil
+		}
+	}
+}
+
+func (c *Client) call(ctx context.Context, method, address, token string, body, out any) error {
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(raw)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, address, reader)
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	client := c.HTTP
+	if client == nil {
+		client = http.DefaultClient
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnauthorized && token != "" {
+		return ErrSignedOut
+	}
+	if res.StatusCode/100 != 2 {
+		var failure struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&failure)
+		return fmt.Errorf("server answered %d %s", res.StatusCode, failure.Error)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out)
+}
+
+func random() string {
+	b := make([]byte, 32)
+	rand.Read(b) // never fails since Go 1.24
+	return base64.RawURLEncoding.EncodeToString(b)
+}

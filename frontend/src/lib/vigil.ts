@@ -6,10 +6,12 @@ import type { DayView, SlotView, Status } from "../../bindings/github.com/shrsv/
 export { Vigil };
 export type { DayView, SlotView, Status };
 
+// The outline button sets its own dark and hover backgrounds, so each pressed
+// colour is stated for those variants too.
 export const CHOICES = [
-  { value: "yes", label: "Yes", on: "aria-pressed:bg-emerald-600 aria-pressed:text-white" },
-  { value: "kind_of", label: "Kind of", on: "aria-pressed:bg-amber-500 aria-pressed:text-black" },
-  { value: "no", label: "No", on: "aria-pressed:bg-rose-600 aria-pressed:text-white" },
+  { value: "yes", label: "Yes", on: "aria-pressed:bg-emerald-600 aria-pressed:text-white aria-pressed:hover:bg-emerald-600 aria-pressed:hover:text-white dark:aria-pressed:bg-emerald-600 dark:aria-pressed:text-white dark:aria-pressed:hover:bg-emerald-600 dark:aria-pressed:hover:text-white" },
+  { value: "kind_of", label: "Kind of", on: "aria-pressed:bg-amber-500 aria-pressed:text-black aria-pressed:hover:bg-amber-500 aria-pressed:hover:text-black dark:aria-pressed:bg-amber-500 dark:aria-pressed:text-black dark:aria-pressed:hover:bg-amber-500 dark:aria-pressed:hover:text-black" },
+  { value: "no", label: "No", on: "aria-pressed:bg-rose-600 aria-pressed:text-white aria-pressed:hover:bg-rose-600 aria-pressed:hover:text-white dark:aria-pressed:bg-rose-600 dark:aria-pressed:text-white dark:aria-pressed:hover:bg-rose-600 dark:aria-pressed:hover:text-white" },
 ];
 
 export const toDate = (iso: string) => {

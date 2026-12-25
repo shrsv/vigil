@@ -1,4 +1,4 @@
-.PHONY: setup test build-windows installer bump-patch bump-minor bump-major tag-release version
+.PHONY: setup test build-windows installer worker-test worker-deploy bump-patch bump-minor bump-major tag-release version
 
 export PATH := $(PATH):$(shell go env GOPATH)/bin
 
@@ -7,6 +7,15 @@ setup:
 
 test:
 	go test ./internal/...
+
+worker-test:
+	cd worker && npm ci && npm run typecheck && npm test
+
+# Applies new D1 migrations, then deploys. Migrations must stay compatible with
+# older apps, which keep syncing.
+worker-deploy: worker-test
+	cd worker && cf d1 migrations apply "$$(cf d1 list | node -pe 'JSON.parse(require("fs").readFileSync(0)).find(d => d.name === "vigil").uuid')"
+	cd worker && npx cf deploy
 
 # Quick local build of the Windows exe (bin/vigil.exe), no release.
 build-windows:

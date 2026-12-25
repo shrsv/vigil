@@ -15,6 +15,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/shrsv/vigil/internal/cloud"
+	"github.com/shrsv/vigil/internal/platform"
 	"github.com/shrsv/vigil/internal/store"
 )
 
@@ -40,7 +42,12 @@ func main() {
 	defer db.Close()
 
 	notifier := notifications.New()
-	vigil := &Vigil{store: db, notifier: notifier}
+	host, _ := os.Hostname()
+	vigil := &Vigil{
+		store: db, notifier: notifier, syncSoon: make(chan struct{}, 1),
+		cloud: &cloud.Client{Store: db, Secrets: platform.Secrets{}, DefaultServer: defaultServer, Device: host},
+	}
+	hidden := vigil.relaunchedByUpdate() || slices.Contains(os.Args[1:], "--hidden")
 
 	app := application.New(application.Options{
 		Name:        "Vigil",
@@ -63,7 +70,7 @@ func main() {
 	vigil.main = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "main", Title: "Vigil",
 		Width: 960, Height: 760, MinWidth: 420, MinHeight: 480,
-		Hidden: slices.Contains(os.Args[1:], "--hidden"),
+		Hidden: hidden,
 		URL:    "/",
 	})
 	vigil.quick = app.Window.NewWithOptions(application.WebviewWindowOptions{

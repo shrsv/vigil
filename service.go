@@ -11,6 +11,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/shrsv/vigil/internal/cloud"
 	"github.com/shrsv/vigil/internal/domain"
 	"github.com/shrsv/vigil/internal/platform"
 	"github.com/shrsv/vigil/internal/store"
@@ -24,11 +25,15 @@ type Vigil struct {
 	notifier    *notifications.NotificationService
 	main, quick *application.WebviewWindow
 	tray        *tray
+	cloud       *cloud.Client
+	syncSoon    chan struct{}
+	updating    sync.Mutex // one update check at a time
 
 	mu           sync.Mutex
 	stopTap      func()
 	pausedUntil  time.Time
 	updateReady  string
+	updatesOn    bool
 	hotkeyFailed bool
 }
 
@@ -183,6 +188,7 @@ func (v *Vigil) patch(start int64, text, conscious *string) error {
 		return err
 	}
 	v.changed()
+	v.requestSync()
 	return nil
 }
 

@@ -79,9 +79,9 @@ default), and try **Test notification**.
 ## Questions
 
 **Where is my data?**
-On your computer, in `%APPDATA%\Vigil\vigil.db`. There is no account and no
-server yet, and Vigil sends none of your entries anywhere. The only thing it
-fetches is its own updates from GitHub.
+On your computer, in `%APPDATA%\Vigil\vigil.db`. No account is needed. Entries
+leave your computer only if you sign in to sync, and then only to the sync server
+you chose. Vigil also fetches its own updates from GitHub.
 
 **Why does it watch the keyboard?**
 "Right Ctrl twice" needs a keyboard hook, because Windows has no ordinary
@@ -103,15 +103,19 @@ the sound and how the tray icon behaves. The tray menu can pause it for an hour.
 
 **How do I update?**
 You don't have to do anything. Vigil downloads new versions in the background and
-offers **Restart to update** in its main window.
+restarts into them while its windows are closed. You can turn that off in
+Settings and use **Restart to update** instead.
 
 **How do I remove it?**
 Uninstall from Windows Settings. Your entries stay in `%APPDATA%\Vigil` until you
 delete that folder.
 
-**Phone? Linux? Sync?**
-Not yet. Windows comes first. Sync with Google sign-in is next, then Android,
-then Linux.
+**Can I sync between computers?**
+Yes, with Google sign-in and a Vigil sync server. It is a small Cloudflare Worker
+you can [run yourself](docs/sync.md). Enter its address under Settings, Sync.
+
+**Phone? Linux?**
+Not yet. Android is next, then Linux.
 
 ## For developers
 

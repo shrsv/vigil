@@ -1,15 +1,12 @@
 package main
 
 import (
-	"context"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
-	"github.com/wailsapp/wails/v3/pkg/updater"
-	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 
 	"github.com/shrsv/vigil/internal/domain"
 	"github.com/shrsv/vigil/internal/platform"
@@ -19,7 +16,6 @@ import (
 const (
 	slotCategory = "slot"
 	testSlot     = "test"
-	releases     = "https://github.com/shrsv/vigil/releases"
 )
 
 func (v *Vigil) start(publicKey []byte) {
@@ -39,7 +35,8 @@ func (v *Vigil) start(publicKey []byte) {
 	}
 
 	go v.schedule()
-	go v.checkForUpdates(publicKey)
+	go v.autoUpdate(publicKey)
+	go v.syncLoop()
 }
 
 // registerActions defines the reply box and buttons of slot notifications.
@@ -180,51 +177,4 @@ func (v *Vigil) onToast(result notifications.NotificationResult) {
 	if err := v.patch(start, text, conscious); err != nil {
 		log.Printf("saving from notification: %v", err)
 	}
-}
-
-// checkForUpdates downloads new releases quietly; the user picks when to
-// restart. Pre-release builds follow the beta manifest.
-func (v *Vigil) checkForUpdates(publicKey []byte) {
-	url := releases + "/latest/download/manifest.json"
-	if strings.Contains(version, "-") {
-		url = releases + "/download/beta/manifest.json"
-	}
-	provider, err := endpoint.New(endpoint.Config{URL: url})
-	if err != nil {
-		log.Printf("updater: %v", err)
-		return
-	}
-	err = v.app.Updater.Init(updater.Config{
-		CurrentVersion: version,
-		Providers:      []updater.Provider{provider},
-		PublicKey:      publicKey,
-	})
-	if err != nil {
-		log.Printf("updater: %v", err)
-		return
-	}
-	for ; ; time.Sleep(4 * time.Hour) {
-		ctx := context.Background()
-		release, err := v.app.Updater.Check(ctx)
-		if err != nil || release == nil {
-			if err != nil {
-				log.Printf("update check: %v", err)
-			}
-			continue
-		}
-		if err := v.app.Updater.DownloadAndInstall(ctx); err != nil {
-			log.Printf("update download: %v", err)
-			continue
-		}
-		v.mu.Lock()
-		v.updateReady = release.Version
-		v.mu.Unlock()
-		v.app.Event.Emit("changed")
-		return
-	}
-}
-
-// RestartToUpdate applies a downloaded update.
-func (v *Vigil) RestartToUpdate() error {
-	return v.app.Updater.Restart(context.Background())
 }

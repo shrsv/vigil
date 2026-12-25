@@ -33,7 +33,6 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-      - run: go test ./internal/...
       - name: Build, package and sign
         env:
           UPDATE_KEY: ${{ secrets.VIGIL_UPDATE_KEY }}
@@ -42,6 +41,13 @@ jobs:
           printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/updater.key"
           trap 'rm -f "$RUNNER_TEMP/updater.key"' EXIT
           VIGIL_UPDATE_KEY="$RUNNER_TEMP/updater.key" ./scripts/release/package.sh
+      # After packaging, because the root package embeds the built frontend.
+      - name: Check and test
+        run: |
+          test -z "$(gofmt -l *.go internal)"
+          go vet . ./internal/...
+          go test ./internal/...
+          (cd worker && npm ci && npm run typecheck && npm test)
       - name: Smoke test the installer
         shell: pwsh
         run: |

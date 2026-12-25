@@ -41,6 +41,7 @@ type Settings struct {
 	Hotkey        string `json:"hotkey"`      // see platform.DoubleTapKeys
 	Notifications bool   `json:"notifications"`
 	Sound         bool   `json:"sound"`
+	AutoUpdate    bool   `json:"autoUpdate"` // restart into new versions when idle
 
 	// Notification wording; {start}, {end} and {pending} are replaced.
 	NotifyTitle      string `json:"notifyTitle"`
@@ -88,6 +89,7 @@ func DefaultSettings() Settings {
 		Hotkey:        "rctrl",
 		Notifications: true,
 		Sound:         true,
+		AutoUpdate:    true,
 
 		NotifyTitle:      "{start}–{end}: what did you do?",
 		NotifyBody:       "",
