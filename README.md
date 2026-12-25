@@ -83,9 +83,10 @@ switch on **Start at login** in Settings. `-s -- --uninstall` removes it.
 It needs an x86_64 desktop from Ubuntu 22.04, Debian 12 or later, and FUSE
 (`sudo apt install fuse3`). Differences from Windows:
 
-- "Tap Right Ctrl twice" needs an X11 session. On Wayland, use `Ctrl+Alt+Space`, or
+- "Tap Right Ctrl twice" needs an X11 session. On Wayland (such as Pop!_OS 24.04),
   make a keyboard shortcut in your desktop's settings that runs
-  `~/.local/share/vigil/Vigil.AppImage --quick`.
+  `~/.local/share/vigil/Vigil.AppImage --quick`. `Ctrl+Alt+Space` works there only
+  if the desktop allows apps to have shortcuts.
 - Notifications have no reply box. **Write…** opens Quick Entry on that slot,
   ready to type.
 - On GNOME the tray icon needs the AppIndicator extension (Ubuntu includes it).

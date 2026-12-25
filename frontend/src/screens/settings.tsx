@@ -46,7 +46,7 @@ const toMinutes = (clock: string) => {
 const shortcutHint = (linux: boolean, failed?: boolean) => {
   if (!failed) return "Try it after saving. Ctrl+Alt+Space also works.";
   if (!linux) return "Double-tap is not available on this system. Use Ctrl+Alt+Space.";
-  return "Double-tap needs an X11 session. Use Ctrl+Alt+Space, or add a keyboard shortcut in your desktop's settings that runs ~/.local/share/vigil/Vigil.AppImage --quick";
+  return "Double-tap needs an X11 session. Add a keyboard shortcut in your desktop's settings that runs ~/.local/share/vigil/Vigil.AppImage --quick. Ctrl+Alt+Space also works on some desktops.";
 };
 
 export function Settings({ status }: { status: Status | null }) {
