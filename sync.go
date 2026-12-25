@@ -9,7 +9,7 @@ import (
 )
 
 // defaultServer is the address offered before the user chooses one.
-const defaultServer = ""
+const defaultServer = "https://vigil.cachedthoughts.workers.dev"
 
 // syncLoop runs shortly after each local edit, and every few minutes to pick up
 // edits made on other devices.

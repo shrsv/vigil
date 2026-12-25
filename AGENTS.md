@@ -14,7 +14,7 @@ consciously. Windows desktop first; Android and Linux later.
 
 ## Commands
 
-`make setup`, `make test`, `make build-windows`, `make installer`, `make worker-test`, `make worker-deploy`.
+`make secrets-status`, `make setup`, `make test`, `make build-windows`, `make installer`, `make worker-test`, `make worker-deploy`.
 
 ## Checking UI changes
 
@@ -42,6 +42,8 @@ plugin's `scripts/ensure-lrc.sh`.
 
 `VERSION` is the single source of truth (plain semver, no `v`).
 
+- **Release only when the user says to.** To try a change, run `make installer`
+  and copy `dist/vigil-setup-windows-amd64.exe` to the Windows Downloads folder.
 - **Default to a patch bump** for fixes and small features.
 - **Ask before a minor or major bump.**
 - `make bump-patch`, write the notes, `make tag-release`, `git push --follow-tags`.
@@ -56,5 +58,6 @@ need to know (breaking changes, new steps, known issues). Not a commit list.
 
 ## Public repo
 
-No keys, databases, exports or email addresses in it. The update signing key
-lives at `~/.config/vigil-release/updater.key` and in the `VIGIL_UPDATE_KEY` secret.
+No keys, databases, exports or email addresses in it. Secrets live in
+`~/.config/vigil-release/`; `make secrets-status|push|pull|apply` manages them
+(`scripts/secrets.sh`). The sync server is `vigil.cachedthoughts.workers.dev`.

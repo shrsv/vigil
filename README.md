@@ -112,7 +112,7 @@ delete that folder.
 
 **Can I sync between computers?**
 Yes, with Google sign-in and a Vigil sync server. It is a small Cloudflare Worker
-you can [run yourself](docs/sync.md). Enter its address under Settings, Sync.
+you can [run yourself](docs/sync.md). Sign in under Settings, Sync.
 
 **Phone? Linux?**
 Not yet. Android is next, then Linux.

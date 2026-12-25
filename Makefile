@@ -1,4 +1,4 @@
-.PHONY: setup test build-windows installer worker-test worker-deploy bump-patch bump-minor bump-major tag-release version
+.PHONY: setup test build-windows installer worker-test worker-deploy secrets-push secrets-pull secrets-apply secrets-status bump-patch bump-minor bump-major tag-release version
 
 export PATH := $(PATH):$(shell go env GOPATH)/bin
 
@@ -16,6 +16,16 @@ worker-test:
 worker-deploy: worker-test
 	cd worker && cf d1 migrations apply "$$(cf d1 list | node -pe 'JSON.parse(require("fs").readFileSync(0)).find(d => d.name === "vigil").uuid')"
 	cd worker && npx cf deploy
+
+# See scripts/secrets.sh.
+secrets-push:
+	./scripts/secrets.sh push
+secrets-pull:
+	./scripts/secrets.sh pull
+secrets-apply:
+	./scripts/secrets.sh apply
+secrets-status:
+	./scripts/secrets.sh status
 
 # Quick local build of the Windows exe (bin/vigil.exe), no release.
 build-windows:
