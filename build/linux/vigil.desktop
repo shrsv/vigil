@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Vigil
+Comment=Record what you did, every slot of the day
+Exec=vigil %u
+Icon=vigil
+Categories=Utility;
+Terminal=false

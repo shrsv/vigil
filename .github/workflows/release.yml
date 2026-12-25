@@ -9,13 +9,49 @@ permissions:
 concurrency: release
 
 jobs:
-  windows:
+  linux:
+    runs-on: ubuntu-22.04 # the oldest distro the AppImage supports
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Load pinned versions
+        run: grep -v '^#' versions.env >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install GTK and WebKit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev patchelf desktop-file-utils xvfb dbus-x11
+      - run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$WAILS_VERSION"
+      - run: ./scripts/release/package-linux.sh
+      - name: Smoke test the AppImage
+        run: |
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          status=0
+          xvfb-run -a dbus-run-session -- timeout 20 dist-linux/vigil-linux-amd64.AppImage || status=$?
+          # 124: still running when the time was up.
+          test "$status" = 124 || { cat ~/.cache/Vigil/app.log; echo "exited with $status"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist-linux/
+          if-no-files-found: error
+
+  publish:
+    needs: linux
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist-linux
       - name: Check the tag matches VERSION
         run: |
           test "$GITHUB_REF_NAME" = "v$(tr -d '[:space:]' < VERSION)"

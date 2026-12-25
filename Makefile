@@ -1,4 +1,4 @@
-.PHONY: setup test build-windows installer worker-test worker-deploy secrets-push secrets-pull secrets-apply secrets-status bump-patch bump-minor bump-major tag-release version
+.PHONY: setup test build-windows installer appimage worker-test worker-deploy secrets-push secrets-pull secrets-apply secrets-status bump-patch bump-minor bump-major tag-release version
 
 export PATH := $(PATH):$(shell go env GOPATH)/bin
 
@@ -34,6 +34,10 @@ build-windows:
 # Local test installer in dist/. Needs makensis.
 installer:
 	./scripts/release/package.sh
+
+# The Linux AppImage in dist-linux/. Needs Docker.
+appimage:
+	./scripts/release/linux-docker.sh
 
 version:
 	@cat VERSION

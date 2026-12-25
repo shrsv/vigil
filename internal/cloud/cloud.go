@@ -45,6 +45,18 @@ type state struct {
 	LastSync int64  `json:"lastSync"` // unix seconds
 	// Owner is the account this computer's entries were synced to.
 	Owner string `json:"owner"`
+	// SettingsSent is the stamp of the settings the server already has, or
+	// adoptSettings right after signing in.
+	SettingsSent int64 `json:"settingsSent"`
+}
+
+// adoptSettings makes the account's settings win over this computer's at the
+// first sync after signing in.
+const adoptSettings = -1
+
+type settingsDoc struct {
+	Data      string `json:"data"`
+	UpdatedAt int64  `json:"updatedAt"`
 }
 
 // Status is what the UI shows.
@@ -208,6 +220,7 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 		return err
 	}
 	s.Server, s.Email, s.Owner, s.Token, s.Cursor = server, session.Email, session.Email, sealed, ""
+	s.SettingsSent = adoptSettings
 	return c.Store.Put(stateKey, s)
 }
 
@@ -256,6 +269,14 @@ func (c *Client) EraseServer(ctx context.Context) error {
 		return errors.New("sign in to delete the data in the cloud")
 	}
 	if err := c.call(ctx, http.MethodPost, s.Server+"/v1/erase", string(token), struct{}{}, nil); err != nil {
+		return err
+	}
+	_, stamp, err := c.Store.SettingsDoc()
+	if err != nil {
+		return err
+	}
+	s.SettingsSent = stamp // not sent again until changed
+	if err := c.Store.Put(stateKey, s); err != nil {
 		return err
 	}
 	return c.Store.ForgetPending()
@@ -336,11 +357,20 @@ func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
 			return changed, err
 		}
 		var res struct {
-			Cursor  string         `json:"cursor"`
-			Changes []domain.Entry `json:"changes"`
-			More    bool           `json:"more"`
+			Cursor   string         `json:"cursor"`
+			Changes  []domain.Entry `json:"changes"`
+			More     bool           `json:"more"`
+			Settings *settingsDoc   `json:"settings"`
 		}
 		body := map[string]any{"cursor": s.Cursor, "changes": append([]domain.Entry{}, sent...)}
+		data, stamp, err := c.Store.SettingsDoc()
+		if err != nil {
+			return changed, err
+		}
+		adopting := s.SettingsSent == adoptSettings
+		if !adopting && stamp > s.SettingsSent {
+			body["settings"] = settingsDoc{data, stamp}
+		}
 		err = c.call(ctx, http.MethodPost, s.Server+"/v1/sync", string(token), body, &res)
 		if errors.Is(err, ErrSignedOut) {
 			s.Token, s.Email = nil, ""
@@ -354,11 +384,31 @@ func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
 			return changed, err
 		}
 		changed = changed || applied
+		// A change saved while the request was in flight is newer than the
+		// server's copy, and goes out next time.
+		again := false
+		_, current, err := c.Store.SettingsDoc()
+		if err != nil {
+			return changed, err
+		}
+		switch remote := res.Settings; {
+		case remote != nil && (adopting || remote.UpdatedAt >= current):
+			applied, err := c.Store.ApplySettings(remote.Data, remote.UpdatedAt)
+			if err != nil {
+				return changed, err
+			}
+			changed = changed || applied
+			s.SettingsSent = remote.UpdatedAt
+		case adopting:
+			s.SettingsSent, again = 0, stamp > 0 // the account has none yet
+		default:
+			s.SettingsSent = stamp
+		}
 		s.Cursor, s.LastSync = res.Cursor, time.Now().Unix()
 		if err := c.Store.Put(stateKey, s); err != nil {
 			return changed, err
 		}
-		if !res.More && len(sent) < batch {
+		if !again && !res.More && len(sent) < batch {
 			return changed, nil
 		}
 	}

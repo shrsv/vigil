@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"log"
+	"os"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -63,6 +65,7 @@ type DayView struct {
 
 type Status struct {
 	Version      string `json:"version"`
+	Platform     string `json:"platform"` // "windows" or "linux"
 	UpdateReady  string `json:"updateReady"`
 	HotkeyFailed bool   `json:"hotkeyFailed"`
 }
@@ -210,26 +213,62 @@ func (v *Vigil) SaveSettings(set domain.Settings) error {
 	if err := v.store.SaveSettings(set); err != nil {
 		return err
 	}
+	v.applySettings(set)
+	v.changed()
+	return nil
+}
+
+// applySettings puts saved or synced settings into effect.
+func (v *Vigil) applySettings(set domain.Settings) {
 	v.watchHotkey(set.Hotkey)
 	v.registerActions(set)
 	v.tray.stop()
-	v.changed()
-	return nil
 }
 
 func (v *Vigil) Status() Status {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return Status{Version: version, UpdateReady: v.updateReady, HotkeyFailed: v.hotkeyFailed}
+	return Status{Version: version, Platform: runtime.GOOS, UpdateReady: v.updateReady, HotkeyFailed: v.hotkeyFailed}
 }
 
-func (v *Vigil) Autostart() (bool, error) { return v.app.Autostart.IsEnabled() }
+// appImage is the AppImage file this copy runs from, or "". Its executable
+// lives in a temporary mount, so login must start the file itself.
+func appImage() string {
+	if runtime.GOOS != "linux" {
+		return ""
+	}
+	return os.Getenv("APPIMAGE")
+}
+
+// Autostart reports whether Vigil starts at login.
+func (v *Vigil) Autostart() (bool, error) {
+	if appImage() != "" {
+		return platform.AutostartFileExists()
+	}
+	return v.app.Autostart.IsEnabled()
+}
 
 func (v *Vigil) SetAutostart(on bool) error {
+	if image := appImage(); image != "" {
+		return platform.SetAutostartFile(on, image)
+	}
 	if on {
 		return v.app.Autostart.EnableWithOptions(application.AutostartOptions{Arguments: []string{"--hidden"}})
 	}
 	return v.app.Autostart.Disable()
+}
+
+// refreshAutostart follows an AppImage that has been moved or renamed.
+func (v *Vigil) refreshAutostart() {
+	image := appImage()
+	if image == "" {
+		return
+	}
+	if on, err := platform.AutostartFileExists(); err == nil && on {
+		if err := platform.SetAutostartFile(true, image); err != nil {
+			log.Printf("start at login: %v", err)
+		}
+	}
 }
 
 // HideWindow hides the quick entry window, or the main window.

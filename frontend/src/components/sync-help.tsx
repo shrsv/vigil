@@ -17,7 +17,7 @@ const TOPICS: [string, string][] = [
     "Deleting",
     "Settings, Data can delete this computer's entries or the cloud copy; neither touches the other. Uninstalling keeps your entries.",
   ],
-  ["Not synced", "Settings stay on each computer."],
+  ["Settings", "They sync too, latest change wins. A computer that signs in takes the account's settings. Starting at login is set per computer."],
 ];
 
 export function SyncHelp() {

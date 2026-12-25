@@ -188,3 +188,22 @@ test("only the admin manages members, and removal signs them out", async () => {
   assert.equal((await signIn(env, "b@example.com")).status, 403);
   assert.equal((await sync(env, admin)).changes.length, 0, "the admin does not see a member's entries");
 });
+
+test("settings: newest wins, per user, and erase removes them", async () => {
+  const env = setup();
+  const a = await session(env, "a@example.com");
+  const b = await session(env, "b@example.com");
+  const send = async (bearer: string, settings?: unknown) => {
+    const res = await post(env, "/v1/sync", { changes: [], settings }, bearer);
+    return { status: res.status, settings: ((await res.json()) as any).settings };
+  };
+  assert.equal((await send(a)).settings, null);
+  assert.equal((await send(a, { data: '{"n":1}', updatedAt: 10 })).settings.data, '{"n":1}');
+  assert.equal((await send(a, { data: '{"n":2}', updatedAt: 5 })).settings.data, '{"n":1}', "older loses");
+  assert.equal((await send(a, { data: '{"n":3}', updatedAt: 20 })).settings.data, '{"n":3}');
+  assert.equal((await send(b)).settings, null);
+  assert.equal((await send(a, { data: "[1]", updatedAt: 30 })).status, 400);
+  assert.equal((await send(a, { data: "x".repeat(9000), updatedAt: 30 })).status, 400);
+  await post(env, "/v1/erase", {}, a);
+  assert.equal((await send(a)).settings, null);
+});

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Events } from "@wailsio/runtime";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,9 +42,18 @@ export function Settings({ status }: { status: Status | null }) {
   const [autostart, setAutostart] = useState(false);
   const [message, setMessage] = useState("");
 
+  const linux = status?.platform === "linux";
+
   useEffect(() => {
-    Vigil.Settings().then(setValues).catch((e) => setMessage(String(e)));
+    const load = () => Vigil.Settings().then(setValues).catch((e) => setMessage(String(e)));
+    load();
+    // Another computer's change arrived, so the form would otherwise save stale values over it.
+    const off = Events.On("settings", () => {
+      load();
+      setMessage("Updated from another computer.");
+    });
     Vigil.Autostart().then(setAutostart).catch(() => {});
+    return off;
   }, []);
 
   if (!values) return <p className="text-muted-foreground">{message || "Loading…"}</p>;
@@ -120,9 +130,11 @@ export function Settings({ status }: { status: Status | null }) {
         <Field label="Sound">
           <Switch checked={values.sound} onCheckedChange={(v: boolean) => set({ sound: v })} />
         </Field>
-        <Field label="Reply box hint">
-          <Input value={values.replyPlaceholder} onChange={(e) => set({ replyPlaceholder: e.target.value })} />
-        </Field>
+        {!linux && (
+          <Field label="Reply box hint">
+            <Input value={values.replyPlaceholder} onChange={(e) => set({ replyPlaceholder: e.target.value })} />
+          </Field>
+        )}
         <NotificationWording values={values} set={set} />
         <Button type="button" variant="outline" onClick={() => run(Vigil.TestNotification(values), "Sample sent. Its buttons record nothing.")}>
           Test notification
@@ -130,10 +142,17 @@ export function Settings({ status }: { status: Status | null }) {
       </Section>
 
       <Section title="General">
-        <Field label="Quick Entry shortcut" hint={status?.hotkeyFailed ? "Double-tap is not available on this system. Use Ctrl+Alt+Space." : "Try it after saving. Ctrl+Alt+Space also works."}>
-          <Pick items={SHORTCUTS} value={values.hotkey} onChange={(v) => set({ hotkey: v })} />
-        </Field>
-        <Field label="Start with Windows">
+        {linux ? (
+          <p className="text-muted-foreground text-sm">
+            Ctrl+Alt+Space opens Quick Entry. If your desktop does not pass it on, add a keyboard shortcut there that runs{" "}
+            <code>~/.local/share/vigil/Vigil.AppImage --quick</code>.
+          </p>
+        ) : (
+          <Field label="Quick Entry shortcut" hint={status?.hotkeyFailed ? "Double-tap is not available on this system. Use Ctrl+Alt+Space." : "Try it after saving. Ctrl+Alt+Space also works."}>
+            <Pick items={SHORTCUTS} value={values.hotkey} onChange={(v) => set({ hotkey: v })} />
+          </Field>
+        )}
+        <Field label="Start at login">
           <Switch checked={autostart} onCheckedChange={(on: boolean) => run(Vigil.SetAutostart(on).then(() => setAutostart(on)), "")} />
         </Field>
         <Field label="Install updates" hint="Restarts into a new version while Vigil's windows are closed.">

@@ -61,8 +61,15 @@ func main() {
 		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
 		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "com.hexmos.vigil",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) { vigil.showMain() },
+			UniqueID: "com.hexmos.vigil",
+			// "vigil --quick" lets a desktop keyboard shortcut open Quick Entry.
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if slices.Contains(data.Args, "--quick") {
+					vigil.showQuick()
+					return
+				}
+				vigil.showMain()
+			},
 		},
 	})
 	vigil.app = app

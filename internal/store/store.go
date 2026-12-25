@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -104,16 +105,26 @@ func (s *Store) Settings() (domain.Settings, error) {
 	return out, err
 }
 
+// SaveSettings stores a change made by the user.
 func (s *Store) SaveSettings(v domain.Settings) error {
 	if err := v.Validate(); err != nil {
 		return err
 	}
+	stamp, err := s.nextStamp()
+	if err != nil {
+		return err
+	}
+	return s.writeSettings(v, stamp)
+}
+
+// writeSettings stores the settings and their stamp together.
+func (s *Store) writeSettings(v domain.Settings, stamp int64) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO kv (key, value) VALUES ('settings', ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, string(raw))
+	_, err = s.db.Exec(`INSERT INTO kv (key, value) VALUES ('settings', ?), (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, string(raw), settingsStampKey, strconv.FormatInt(stamp, 10))
 	return err
 }
 

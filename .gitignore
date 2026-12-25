@@ -3,6 +3,7 @@
 /.wails/
 /bin/
 /dist/
+/dist-linux/
 *.syso
 *.tmp
 # Private keys and personal data never belong in this public repo.

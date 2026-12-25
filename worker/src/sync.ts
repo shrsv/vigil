@@ -30,16 +30,44 @@ function parse(raw: unknown, now: number): Change[] | null {
   return [...bySlot.values()];
 }
 
+const MAX_SETTINGS = 8000;
+
+type SettingsDoc = { data: string; updatedAt: number };
+
+/** null when none was sent, undefined when what was sent is not acceptable. */
+function parseSettings(raw: unknown, now: number): SettingsDoc | null | undefined {
+  if (raw === undefined || raw === null) return null;
+  const s = raw as SettingsDoc;
+  if (typeof s.data !== "string" || s.data.length > MAX_SETTINGS || !Number.isSafeInteger(s.updatedAt)) return undefined;
+  try {
+    const value = JSON.parse(s.data);
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  } catch {
+    return undefined;
+  }
+  return { data: s.data, updatedAt: Math.min(s.updatedAt, now + CLOCK_SKEW) };
+}
+
 export async function sync(env: Env, req: Request, userId: string) {
-  const body = (await req.json().catch(() => null)) as { cursor?: unknown; changes?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { cursor?: unknown; changes?: unknown; settings?: unknown } | null;
   const now = Date.now();
   const changes = parse(body?.changes ?? [], now);
   const cursor = typeof body?.cursor === "string" && body.cursor ? body.cursor : "0:0";
   const match = cursor.match(/^(\d+):(\d+)$/);
-  if (!changes || !match) return fail(400, "invalid sync request");
+  const settings = parseSettings(body?.settings, now);
+  if (!changes || !match || settings === undefined) return fail(400, "invalid sync request");
   const [rev, slot] = [Number(match[1]), Number(match[2])];
   const incoming = JSON.stringify(changes);
   const db = env.DB;
+
+  if (settings) {
+    await db
+      .prepare(`INSERT INTO settings (user_id, data, updated_at) VALUES (?1, ?2, ?3)
+        ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at
+        WHERE excluded.updated_at > settings.updated_at`)
+      .bind(userId, settings.data, settings.updatedAt)
+      .run();
+  }
 
   if (changes.length > 0) {
     const differs = "(e.text <> c.text OR e.conscious <> c.conscious)";
@@ -89,6 +117,7 @@ export async function sync(env: Env, req: Request, userId: string) {
     cursor: last ? `${last.rev}:${last.slotStart}` : cursor,
     changes: [...current, ...rows.map(({ rev: _, ...row }) => row)],
     more,
+    settings: await db.prepare("SELECT data, updated_at AS updatedAt FROM settings WHERE user_id = ?1").bind(userId).first<SettingsDoc>(),
   });
 }
 
@@ -98,6 +127,7 @@ export async function erase(env: Env, userId: string) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM entries WHERE user_id = ?1").bind(userId),
     env.DB.prepare("DELETE FROM entry_history WHERE user_id = ?1").bind(userId),
+    env.DB.prepare("DELETE FROM settings WHERE user_id = ?1").bind(userId),
   ]);
   return json({ ok: true });
 }

@@ -34,6 +34,7 @@ func (v *Vigil) start(publicKey []byte) {
 		log.Printf("backup shortcut unavailable: %v", err)
 	}
 
+	v.refreshAutostart()
 	go v.schedule()
 	go v.autoUpdate(publicKey)
 	go v.syncLoop()

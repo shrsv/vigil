@@ -7,7 +7,7 @@
 <p align="center"><b>Know where your day went, and how much of it you chose.</b></p>
 
 <p align="center">
-  <a href="https://github.com/shrsv/vigil/releases/latest"><b>Download for Windows</b></a>
+  <a href="https://github.com/shrsv/vigil/releases/latest"><b>Download for Windows and Linux</b></a>
 </p>
 
 ---
@@ -55,6 +55,8 @@ remembered it.
 
 ## Get started
 
+### Windows
+
 Open PowerShell and paste:
 
 ```powershell
@@ -67,6 +69,28 @@ administrator rights are needed.
 
 Then open **Settings** once to set your working hours (09:00 to 21:00 by
 default), and try **Test notification**.
+
+### Linux (new, lightly tested)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shrsv/vigil/main/scripts/install.sh | sh
+```
+
+This puts the AppImage in `~/.local/share/vigil`, with an app menu entry and a
+desktop icon. Add `-s -- --autostart` after `sh` to start Vigil at login, or
+switch on **Start at login** in Settings. `-s -- --uninstall` removes it.
+
+It needs an x86_64 desktop from Ubuntu 22.04, Debian 12 or later, and FUSE
+(`sudo apt install fuse3`). Differences from Windows:
+
+- No "tap Right Ctrl twice". Use `Ctrl+Alt+Space`, or make a keyboard shortcut in
+  your desktop's settings that runs
+  `~/.local/share/vigil/Vigil.AppImage --quick`.
+- Notifications have the Yes / Kind of / No buttons but no reply box.
+- Vigil does not notice a locked screen.
+- On GNOME the tray icon needs the AppIndicator extension (Ubuntu includes it).
+  Without it, open Vigil from the app menu.
+- Your sign-in token is kept in the local database, readable only by your user.
 
 ## Use it with your team
 
@@ -101,7 +125,7 @@ Removing someone signs them out at once. See [how sync works](docs/sync.md).
 ## Questions
 
 **Where is my data?**
-On your computer, in `%APPDATA%\Vigil\vigil.db`. No account is needed. Entries
+On your computer, in `%APPDATA%\Vigil\vigil.db` (Linux: `~/.config/Vigil`). No account is needed. Entries
 leave your computer only if you sign in to sync, and then only to the sync server
 you chose. Vigil also fetches its own updates from GitHub.
 
@@ -136,7 +160,8 @@ delete that folder.
 Yes. Sign in with Google from the avatar at the top right. The built-in server is
 by invitation; you can also [run your own](docs/sync.md), a small Cloudflare
 Worker. Vigil syncs once per slot length, and when you press **Sync now**. If two
-computers change the same slot, the later change wins.
+computers change the same slot, the later change wins. Your settings sync the
+same way, and a computer that signs in takes the ones on your account.
 
 **What can the person who runs the server see?**
 The app shows each person only their own entries. Whoever controls the server's
@@ -146,8 +171,8 @@ database is technically able to read what is stored in it.
 Settings, Data. You can delete the entries on this computer or the copy in the
 cloud; each asks you to type DELETE.
 
-**Phone? Linux?**
-Not yet. Android is next, then Linux.
+**Phone?**
+Not yet. Android is next.
 
 ## For developers
 
@@ -157,6 +182,7 @@ Go and [Wails v3](https://wails.io), with React, Tailwind and shadcn/ui.
 make setup          # pinned tools (Linux or WSL)
 make test
 make build-windows  # bin/vigil.exe
+make appimage       # dist-linux/ (needs Docker)
 make installer      # dist/
 ```
 

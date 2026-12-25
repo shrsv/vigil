@@ -24,6 +24,7 @@ type server struct {
 	email    string
 	rows     map[int64]domain.Entry
 	signedIn bool
+	settings *settingsDoc
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,13 +42,20 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"members": []Member{{Email: "mate@example.com"}}})
 	case "/v1/erase":
 		clear(s.rows)
+		s.settings = nil
 	case "/v1/sync":
 		if !s.signedIn || r.Header.Get("Authorization") != "Bearer t" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		var body struct{ Changes []domain.Entry }
+		var body struct {
+			Changes  []domain.Entry
+			Settings *settingsDoc
+		}
 		json.NewDecoder(r.Body).Decode(&body)
+		if in := body.Settings; in != nil && (s.settings == nil || in.UpdatedAt > s.settings.UpdatedAt) {
+			s.settings = in
+		}
 		for _, e := range body.Changes {
 			if old, ok := s.rows[e.SlotStart]; !ok || e.UpdatedAt > old.UpdatedAt {
 				s.rows[e.SlotStart] = e
@@ -57,7 +65,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range s.rows {
 			out = append(out, e)
 		}
-		json.NewEncoder(w).Encode(map[string]any{"cursor": "1:1", "changes": out})
+		json.NewEncoder(w).Encode(map[string]any{"cursor": "1:1", "changes": out, "settings": s.settings})
 	}
 }
 
@@ -194,5 +202,75 @@ func TestCleanServer(t *testing.T) {
 		if _, err := CleanServer(in); (err == nil) != ok {
 			t.Errorf("CleanServer(%q) err=%v", in, err)
 		}
+	}
+}
+
+func TestSettingsFollowTheAccount(t *testing.T) {
+	fake := &server{email: "a@example.com", rows: map[int64]domain.Entry{}}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	ctx := context.Background()
+	device := func() (*Client, func(int) int) {
+		c := &Client{Store: open(t), Secrets: plain{}}
+		return c, func(target int) int {
+			set, err := c.Store.Settings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if target > 0 {
+				time.Sleep(2 * time.Millisecond)
+				set.TargetSlots = target
+				if err := c.Store.SaveSettings(set); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return set.TargetSlots
+		}
+	}
+	sync := func(c *Client) {
+		t.Helper()
+		if _, err := c.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signIn := func(c *Client) {
+		t.Helper()
+		if err := c.SignIn(ctx, srv.URL, browser); err != nil {
+			t.Fatal(err)
+		}
+		sync(c)
+	}
+
+	first, firstTarget := device()
+	firstTarget(30)
+	signIn(first)
+	if fake.settings == nil {
+		t.Fatal("the first computer's settings were not uploaded")
+	}
+
+	// A second computer takes the account's settings, even though its own
+	// were saved more recently.
+	second, secondTarget := device()
+	secondTarget(12)
+	signIn(second)
+	if got := secondTarget(0); got != 30 {
+		t.Fatalf("second computer has %d, want the account's 30", got)
+	}
+
+	// Later changes travel both ways.
+	secondTarget(25)
+	sync(second)
+	sync(first)
+	if got := firstTarget(0); got != 25 {
+		t.Fatalf("first computer has %d, want 25", got)
+	}
+
+	// Erasing the cloud copy is not undone by the next sync.
+	if err := first.EraseServer(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sync(first)
+	if fake.settings != nil {
+		t.Fatal("settings came back after erasing")
 	}
 }

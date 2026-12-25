@@ -49,8 +49,13 @@ func (v *Vigil) SyncStatus() (cloud.Status, error) { return v.cloud.Status() }
 func (v *Vigil) SyncNow() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	before, _ := v.store.Settings()
 	changed, err := v.cloud.Sync(ctx)
 	if changed {
+		if after, err := v.store.Settings(); err == nil && after != before {
+			v.applySettings(after)
+			v.app.Event.Emit("settings")
+		}
 		v.changed()
 	}
 	v.app.Event.Emit("sync")
