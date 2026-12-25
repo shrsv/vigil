@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -102,6 +103,9 @@ func main() {
 			e.Cancel()
 			w.Hide()
 		})
+		if runtime.GOOS == "linux" {
+			passUndoKeys(w)
+		}
 	}
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
@@ -110,6 +114,20 @@ func main() {
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// passUndoKeys gives the page the undo keys, which Wails keeps for itself on
+// Linux. When the page does not use one, the text box being typed in gets it.
+func passUndoKeys(w *application.WebviewWindow) {
+	for key, press := range map[string]struct{ shift, command string }{
+		"Ctrl+Z":       {"false", "undo"},
+		"Ctrl+Shift+Z": {"true", "redo"},
+	} {
+		js := `if ((document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown",
+			{key: "z", code: "KeyZ", ctrlKey: true, shiftKey: ` + press.shift + `, bubbles: true, cancelable: true})))
+			document.execCommand("` + press.command + `")`
+		w.RegisterKeyBinding(key, func(application.Window) { w.ExecJS(js) })
 	}
 }
 

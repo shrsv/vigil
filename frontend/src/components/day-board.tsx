@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
-import { AppWindow, Settings, X } from "lucide-react";
+import { AppWindow, Redo2, Settings, Undo2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CopyMenu } from "@/components/copy-menu";
 import { DayNav } from "@/components/day-nav";
 import { CHOICES, toDate, toISO, useDay, Vigil, type DayView, type SlotView } from "@/lib/vigil";
+import { useHistory } from "@/lib/history";
 
 const COLUMNS = "grid grid-cols-[4.5rem_minmax(0,1fr)_11.5rem] items-center gap-x-3 px-3";
 
@@ -24,6 +25,8 @@ const KEYS: [string, string][] = [
   ["Ctrl + C", "Copy the selected slots as a table or CSV"],
   ["Ctrl + D", "Copy the slot above"],
   ["y / p", "Copy / paste a slot"],
+  ["u, Ctrl + Z", "Undo"],
+  ["Ctrl + R, Ctrl + Y, Ctrl + Shift + Z", "Redo"],
   ["n / N", "Next / previous pending slot"],
   ["g / G", "First / last slot"],
   ["h / l, ← / →", "Previous / next day"],
@@ -46,7 +49,8 @@ type Edit = { start: number; original: string; draft: string };
 
 export function DayBoard({ quick }: { quick: boolean }) {
   const [date, setDate] = useState(""); // "" follows today
-  const { day, error, save } = useDay(date);
+  const { day, error, save: store } = useDay(date);
+  const { edit: save, travel, canUndo, canRedo } = useHistory(day, store);
   const [cursor, setCursor] = useState<number>();
   const [anchor, setAnchor] = useState<number>();
   const [edit, setEditState] = useState<Edit | null>(null);
@@ -61,6 +65,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
   const [homing, setHoming] = useState(1); // bumped to jump to "now"
   const [center, setCenter] = useState(0);
   const homed = useRef(0);
+  const showAt = useRef(0); // the slot an undo changed on another day
   const writeAt = useRef(0); // the slot a notification asked to write in
   const rows = useRef(new Map<number, HTMLElement>());
   const editRef = useRef<Edit | null>(null);
@@ -145,6 +150,24 @@ export function DayBoard({ quick }: { quick: boolean }) {
     goDate(toISO(d));
   };
 
+  /** Undoes, or redoes, one edit and shows where it was. */
+  const goBack = (back: boolean) => {
+    const name = back ? "undo" : "redo";
+    travel(back).then(
+      (result) => {
+        if (!result) return setNotice(`Nothing to ${name}.`);
+        if (result.skipped) setNotice(`Not everything: ${result.skipped} changed since, so left as is.`);
+        else setNotice(back ? "Undone." : "Redone.");
+        clearSelection();
+        if (day && result.date !== day.date) {
+          goDate(result.date);
+          showAt.current = result.start;
+        } else setCursor(result.start);
+      },
+      (e) => setNotice(`Could not ${name}: ${e.message ?? e}`),
+    );
+  };
+
   // Place the cursor once the day that was asked for has arrived.
   useEffect(() => {
     if (!day || homed.current === homing || (date ? day.date !== date : !day.isToday)) return;
@@ -153,7 +176,8 @@ export function DayBoard({ quick }: { quick: boolean }) {
     writeAt.current = 0;
     // The slot length may have changed since, so take the slot that holds it.
     const slot = asked ? slots.filter((s) => s.start <= asked).at(-1) : undefined;
-    setCursor(slot?.start ?? homeSlot(day));
+    setCursor(slot?.start ?? (showAt.current || homeSlot(day)));
+    showAt.current = 0;
     if (slot) startEdit(slot);
     setCenter((n) => n + 1);
   }, [day, date, homing]);
@@ -215,6 +239,11 @@ export function DayBoard({ quick }: { quick: boolean }) {
     if (chord === "a") {
       stop();
       selectAll();
+      return;
+    }
+    if (chord === "z" || chord === "y" || (chord === "r" && !e.shiftKey)) {
+      stop();
+      goBack(chord === "z" && !e.shiftKey);
       return;
     }
     // Highlighted text is left to the usual copy.
@@ -289,6 +318,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
       p: () => {
         if (yanked.current && selection.length && !everything) save(selection, yanked.current);
       },
+      u: () => goBack(true),
       V: toggleVisual,
       v: toggleVisual,
       "?": () => setHelp((v) => !v),
@@ -462,6 +492,12 @@ export function DayBoard({ quick }: { quick: boolean }) {
                 ? `${selection.length} slots selected · Ctrl+C copy · Esc clear`
                 : "j/k move · Enter write · 1/2/3 answer · h/l day · t now · ? all keys · Esc hide")}
         </p>
+        <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo (u or Ctrl+Z)" disabled={!canUndo} onClick={() => goBack(true)}>
+          <Undo2 />
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo (Ctrl+R or Ctrl+Y)" disabled={!canRedo} onClick={() => goBack(false)}>
+          <Redo2 />
+        </Button>
         <Button size="sm" variant="ghost" onClick={everything ? clearSelection : selectAll}>
           {everything ? "Clear" : "Select all"}
         </Button>

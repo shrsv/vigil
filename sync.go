@@ -92,6 +92,7 @@ func (v *Vigil) DeleteData(confirm string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	err := v.cloud.Erase(ctx)
+	v.app.Event.Emit("erased") // the windows forget what they could undo
 	v.changed()
 	v.app.Event.Emit("sync")
 	return err

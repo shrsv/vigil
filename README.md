@@ -120,6 +120,8 @@ Removing someone signs them out at once. See [how sync works](docs/sync.md).
 | `c` | Calendar |
 | `V`, then `j` `k` | Vim-style selection; `y` copies |
 | `Ctrl+C` | Copy the selected slots as a table or CSV |
+| `u` or `Ctrl+Z` | Undo |
+| `Ctrl+R`, `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
 | `?` | All shortcuts |
 | `Esc` | Stop writing, then hide |
 

@@ -60,7 +60,7 @@ export function useDay(date: string) {
     };
   }, [reload]);
 
-  /** Shows an edit at once, then stores it. Empty values leave a field alone when filling. */
+  /** Shows an edit at once, then stores it, and reports whether that worked. Empty values leave a field alone when filling. */
   const save = useCallback(
     (starts: number[], change: { text?: string; conscious?: string }) => {
       setDay((d) => d && { ...d, slots: (d.slots ?? []).map((s) => (starts.includes(s.start) ? { ...s, ...change } : s)) });
@@ -75,7 +75,16 @@ export function useDay(date: string) {
               ]),
             )
           : Vigil.Fill(starts, change.text ?? "", change.conscious ?? "");
-      request.then(reload).catch((e) => setError(`Not saved: ${e.message ?? e}`));
+      return Promise.resolve(request).then(
+        () => {
+          reload();
+          return true;
+        },
+        (e) => {
+          setError(`Not saved: ${e.message ?? e}`);
+          return false;
+        },
+      );
     },
     [reload],
   );
