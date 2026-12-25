@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log"
 	"math"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -30,6 +31,9 @@ type tray struct {
 
 func newTray(v *Vigil) *tray {
 	item := v.app.SystemTray.New()
+	if runtime.GOOS == "linux" {
+		item.SetLabel("Vigil") // the tooltip's title, which is otherwise "Wails"
+	}
 	menu := v.app.NewMenu()
 	menu.Add("Quick Entry").OnClick(func(*application.Context) { v.showQuick() })
 	menu.Add("Open Vigil").OnClick(func(*application.Context) { v.showMain() })

@@ -37,6 +37,12 @@ const toMinutes = (clock: string) => {
   return h * 60 + m;
 };
 
+const shortcutHint = (linux: boolean, failed?: boolean) => {
+  if (!failed) return "Try it after saving. Ctrl+Alt+Space also works.";
+  if (!linux) return "Double-tap is not available on this system. Use Ctrl+Alt+Space.";
+  return "Double-tap needs an X11 session. Use Ctrl+Alt+Space, or add a keyboard shortcut in your desktop's settings that runs ~/.local/share/vigil/Vigil.AppImage --quick";
+};
+
 export function Settings({ status }: { status: Status | null }) {
   const [values, setValues] = useState<Values | null>(null);
   const [autostart, setAutostart] = useState(false);
@@ -118,7 +124,7 @@ export function Settings({ status }: { status: Status | null }) {
         <Field label="Show pending count" hint="The number replaces the V while slots are pending.">
           <Switch checked={values.tray.showCount} onCheckedChange={(v: boolean) => setTray({ showCount: v })} />
         </Field>
-        <Button type="button" variant="outline" onClick={() => run(Vigil.TestTray(values), "Watch the tray icon (it may be under the ^ arrow).")}>
+        <Button type="button" variant="outline" onClick={() => run(Vigil.TestTray(values), linux ? "Watch the tray icon." : "Watch the tray icon (it may be under the ^ arrow).")}>
           Test tray icon
         </Button>
       </Section>
@@ -142,16 +148,9 @@ export function Settings({ status }: { status: Status | null }) {
       </Section>
 
       <Section title="General">
-        {linux ? (
-          <p className="text-muted-foreground text-sm">
-            Ctrl+Alt+Space opens Quick Entry. If your desktop does not pass it on, add a keyboard shortcut there that runs{" "}
-            <code>~/.local/share/vigil/Vigil.AppImage --quick</code>.
-          </p>
-        ) : (
-          <Field label="Quick Entry shortcut" hint={status?.hotkeyFailed ? "Double-tap is not available on this system. Use Ctrl+Alt+Space." : "Try it after saving. Ctrl+Alt+Space also works."}>
-            <Pick items={SHORTCUTS} value={values.hotkey} onChange={(v) => set({ hotkey: v })} />
-          </Field>
-        )}
+        <Field label="Quick Entry shortcut" hint={shortcutHint(linux, status?.hotkeyFailed)}>
+          <Pick items={SHORTCUTS} value={values.hotkey} onChange={(v) => set({ hotkey: v })} />
+        </Field>
         <Field label="Start at login">
           <Switch checked={autostart} onCheckedChange={(on: boolean) => run(Vigil.SetAutostart(on).then(() => setAutostart(on)), "")} />
         </Field>

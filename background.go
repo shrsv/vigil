@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 const (
 	slotCategory = "slot"
 	testSlot     = "test"
+	writeAction  = "write"
 )
 
 func (v *Vigil) start(publicKey []byte) {
@@ -42,13 +44,18 @@ func (v *Vigil) start(publicKey []byte) {
 
 // registerActions defines the reply box and buttons of slot notifications.
 func (v *Vigil) registerActions(set domain.Settings) {
+	actions := []notifications.NotificationAction{
+		{ID: domain.Yes, Title: "Yes"},
+		{ID: domain.KindOf, Title: "Kind of"},
+		{ID: domain.No, Title: "No"},
+	}
+	if runtime.GOOS == "linux" {
+		// Linux notifications have no reply box, so this opens Quick Entry.
+		actions = append(actions, notifications.NotificationAction{ID: writeAction, Title: "Write…"})
+	}
 	err := v.notifier.RegisterNotificationCategory(notifications.NotificationCategory{
-		ID: slotCategory,
-		Actions: []notifications.NotificationAction{
-			{ID: domain.Yes, Title: "Yes"},
-			{ID: domain.KindOf, Title: "Kind of"},
-			{ID: domain.No, Title: "No"},
-		},
+		ID:               slotCategory,
+		Actions:          actions,
 		HasReplyField:    true,
 		ReplyPlaceholder: set.ReplyPlaceholder,
 		ReplyButtonTitle: "Log",
@@ -171,8 +178,12 @@ func (v *Vigil) onToast(result notifications.NotificationResult) {
 		return // a preview from Settings records nothing
 	}
 	start, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || r.ActionIdentifier == notifications.DefaultActionIdentifier {
-		v.showQuick()
+	if err != nil {
+		v.showQuick() // the summary, which is about no slot in particular
+		return
+	}
+	if r.ActionIdentifier == writeAction || r.ActionIdentifier == notifications.DefaultActionIdentifier {
+		v.showQuickAt(start)
 		return
 	}
 	var text, conscious *string
@@ -183,7 +194,7 @@ func (v *Vigil) onToast(result notifications.NotificationResult) {
 		conscious = &a
 	}
 	if text == nil && conscious == nil {
-		v.showQuick()
+		v.showQuickAt(start)
 		return
 	}
 	if err := v.patch(start, text, conscious); err != nil {

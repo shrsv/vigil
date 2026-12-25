@@ -83,14 +83,15 @@ switch on **Start at login** in Settings. `-s -- --uninstall` removes it.
 It needs an x86_64 desktop from Ubuntu 22.04, Debian 12 or later, and FUSE
 (`sudo apt install fuse3`). Differences from Windows:
 
-- No "tap Right Ctrl twice". Use `Ctrl+Alt+Space`, or make a keyboard shortcut in
-  your desktop's settings that runs
+- "Tap Right Ctrl twice" needs an X11 session. On Wayland, use `Ctrl+Alt+Space`, or
+  make a keyboard shortcut in your desktop's settings that runs
   `~/.local/share/vigil/Vigil.AppImage --quick`.
-- Notifications have the Yes / Kind of / No buttons but no reply box.
-- Vigil does not notice a locked screen.
+- Notifications have no reply box. **Write…** opens Quick Entry on that slot,
+  ready to type.
 - On GNOME the tray icon needs the AppIndicator extension (Ubuntu includes it).
   Without it, open Vigil from the app menu.
-- Your sign-in token is kept in the local database, readable only by your user.
+- Your sign-in token is encrypted with a key in the desktop's keyring. On a desktop
+  without one, it is kept in the local database, readable only by your user.
 
 ## Use it with your team
 
@@ -130,8 +131,8 @@ leave your computer only if you sign in to sync, and then only to the sync serve
 you chose. Vigil also fetches its own updates from GitHub.
 
 **Why does it watch the keyboard?**
-"Right Ctrl twice" needs a keyboard hook, because Windows has no ordinary
-shortcut for tapping one key. Vigil only checks for two quick taps of that key and
+"Right Ctrl twice" needs to watch the keyboard, because Windows and Linux have no
+ordinary shortcut for tapping one key. Vigil only checks for two quick taps of that key and
 records nothing you type. You can change the key or switch it off in Settings.
 `Ctrl+Alt+Space` also opens Quick Entry. From there, **Open Vigil** (`o`) and the
 gear (`,`) take you to the full window and its settings. The code is in

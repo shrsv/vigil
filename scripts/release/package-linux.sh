@@ -13,7 +13,10 @@ wails3 generate bindings -ts >/dev/null
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-CGO_ENABLED=1 go build -tags production,gtk3 -trimpath -buildvcs=false -ldflags="-w -s" -o "$work/vigil" .
+# VIGIL_SELF_UPDATE=off makes a build of local changes that no release replaces.
+ldflags="-w -s"
+if [ "${VIGIL_SELF_UPDATE:-on}" = off ]; then ldflags="$ldflags -X main.selfUpdate=off"; fi
+CGO_ENABLED=1 go build -tags production,gtk3 -trimpath -buildvcs=false -ldflags="$ldflags" -o "$work/vigil" .
 cp build/linux/icons/256x256.png "$work/vigil.png"
 
 mkdir -p "$work/out"

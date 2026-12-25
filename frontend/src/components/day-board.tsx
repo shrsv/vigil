@@ -61,6 +61,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
   const [homing, setHoming] = useState(1); // bumped to jump to "now"
   const [center, setCenter] = useState(0);
   const homed = useRef(0);
+  const writeAt = useRef(0); // the slot a notification asked to write in
   const rows = useRef(new Map<number, HTMLElement>());
   const editRef = useRef<Edit | null>(null);
   const yanked = useRef<{ text: string; conscious: string }>(null);
@@ -148,7 +149,12 @@ export function DayBoard({ quick }: { quick: boolean }) {
   useEffect(() => {
     if (!day || homed.current === homing || (date ? day.date !== date : !day.isToday)) return;
     homed.current = homing;
-    setCursor(homeSlot(day));
+    const asked = writeAt.current;
+    writeAt.current = 0;
+    // The slot length may have changed since, so take the slot that holds it.
+    const slot = asked ? slots.filter((s) => s.start <= asked).at(-1) : undefined;
+    setCursor(slot?.start ?? homeSlot(day));
+    if (slot) startEdit(slot);
     setCenter((n) => n + 1);
   }, [day, date, homing]);
 
@@ -163,15 +169,21 @@ export function DayBoard({ quick }: { quick: boolean }) {
     return () => cancelAnimationFrame(frame);
   }, [center]);
 
-  // Every time the window is opened, start again from now.
-  const goNowRef = useRef(goNow);
-  goNowRef.current = goNow;
+  // Every time the window is opened, start again from now, or from the slot
+  // that a notification was about.
+  const open = (start: number) => {
+    if (!start) return goNow();
+    goDate(toISO(new Date(start * 1000)));
+    writeAt.current = start;
+  };
+  const openRef = useRef(open);
+  openRef.current = open;
   useEffect(
     () =>
-      Events.On(quick ? "open:quick" : "open:main", () => {
+      Events.On(quick ? "open:quick" : "open:main", (e) => {
         window.focus();
         setHelp(false);
-        goNowRef.current();
+        openRef.current(quick ? Number([e.data].flat()[0]) || 0 : 0);
       }),
     [quick],
   );

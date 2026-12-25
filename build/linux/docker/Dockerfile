@@ -5,7 +5,7 @@ ARG NODE_VERSION
 ARG WAILS_VERSION
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     build-essential pkg-config ca-certificates curl wget file xz-utils patchelf desktop-file-utils \
-    libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev
+    libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libx11-dev libxi-dev
 RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" | tar -xJ -C /usr/local --strip-components=1
 ENV PATH=/usr/local/go/bin:/go/bin:$PATH GOPATH=/go

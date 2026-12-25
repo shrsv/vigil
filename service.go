@@ -330,11 +330,15 @@ func (v *Vigil) Preview(set domain.Settings) (Preview, error) {
 	}, nil
 }
 
-func (v *Vigil) showQuick() {
+func (v *Vigil) showQuick() { v.showQuickAt(0) }
+
+// showQuickAt opens Quick Entry ready to write in the slot that starts at
+// start, or on the current slot if start is 0.
+func (v *Vigil) showQuickAt(start int64) {
 	v.quick.Show()
 	v.quick.Center()
 	v.focus(v.quick)
-	v.app.Event.Emit("open:quick")
+	v.app.Event.Emit("open:quick", start)
 }
 
 func (v *Vigil) showMain() { v.openMain("day") }

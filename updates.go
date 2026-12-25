@@ -17,10 +17,17 @@ const (
 	relaunchKey = "relaunchHidden"
 )
 
+// selfUpdate is set to "off" with -ldflags "-X main.selfUpdate=off" in a build
+// made to run local changes, which the next release would replace.
+var selfUpdate = "on"
+
 // autoUpdate downloads new releases and installs them when no window is open,
 // so updating never interrupts typing. Pre-release builds follow the beta
 // manifest.
 func (v *Vigil) autoUpdate(publicKey []byte) {
+	if selfUpdate == "off" {
+		return
+	}
 	url := releases + "/latest/download/manifest.json"
 	if strings.Contains(version, "-") {
 		url = releases + "/download/beta/manifest.json"
