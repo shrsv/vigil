@@ -1,0 +1,64 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches VERSION
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(tr -d '[:space:]' < VERSION)"
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Load pinned versions
+        run: grep -v '^#' versions.env >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$WAILS_VERSION"
+      - name: Install NSIS
+        run: |
+          choco install nsis -y --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - run: go test ./internal/...
+      - name: Build, package and sign
+        env:
+          UPDATE_KEY: ${{ secrets.VIGIL_UPDATE_KEY }}
+        run: |
+          test -n "$UPDATE_KEY" || { echo "secret VIGIL_UPDATE_KEY is not set"; exit 1; }
+          printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/updater.key"
+          trap 'rm -f "$RUNNER_TEMP/updater.key"' EXIT
+          VIGIL_UPDATE_KEY="$RUNNER_TEMP/updater.key" ./scripts/release/package.sh
+      - name: Smoke test the installer
+        shell: pwsh
+        run: |
+          Start-Process dist\vigil-setup-windows-amd64.exe -ArgumentList "/S" -Wait
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Vigil\vigil.exe")) { throw "vigil.exe was not installed" }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease="--prerelease"
+          # Draft first, so "latest" never points at a release missing files.
+          gh release create "$GITHUB_REF_NAME" dist/* --draft $prerelease \
+            --title "$GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+          # The fixed "beta" release carries the manifest beta builds poll. It
+          # follows stable releases too, so beta users are never left behind.
+          gh release view beta >/dev/null 2>&1 || gh release create beta --prerelease \
+            --title "Beta channel" --notes "Update manifest for beta builds." --target "$GITHUB_SHA"
+          gh release upload beta dist/manifest.json --clobber

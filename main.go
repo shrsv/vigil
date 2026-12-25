@@ -1,0 +1,126 @@
+// Command vigil records what you did in every slot of the day.
+package main
+
+import (
+	"embed"
+	"io"
+	"log"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+
+	"github.com/shrsv/vigil/internal/store"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+//go:embed VERSION
+var versionFile string
+
+//go:embed build/update_public_key.pub
+var updatePublicKey []byte
+
+var version = strings.TrimSpace(versionFile)
+
+func main() {
+	logFile := openLog()
+	defer logFile.Close()
+
+	db, err := openStore()
+	if err != nil {
+		log.Fatalf("opening database: %v", err)
+	}
+	defer db.Close()
+
+	notifier := notifications.New()
+	vigil := &Vigil{store: db, notifier: notifier}
+
+	app := application.New(application.Options{
+		Name:        "Vigil",
+		Description: "Record what you did, every slot of the day",
+		Logger:      slog.New(slog.NewTextHandler(log.Writer(), nil)),
+		Services: []application.Service{
+			application.NewService(notifier),
+			application.NewService(vigil),
+		},
+		Assets:  application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               "com.hexmos.vigil",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { vigil.showMain() },
+		},
+	})
+	vigil.app = app
+
+	vigil.main = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: "main", Title: "Vigil",
+		Width: 960, Height: 760, MinWidth: 420, MinHeight: 480,
+		Hidden: slices.Contains(os.Args[1:], "--hidden"),
+		URL:    "/",
+	})
+	vigil.quick = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: "quick", Title: "Vigil Quick Entry",
+		Width: 820, Height: 560,
+		Frameless: true, AlwaysOnTop: true, Hidden: true,
+		URL: "/?view=quick",
+	})
+	// Closing a window keeps the app alive in the tray.
+	for _, w := range []*application.WebviewWindow{vigil.main, vigil.quick} {
+		w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+			e.Cancel()
+			w.Hide()
+		})
+	}
+
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		vigil.start(updatePublicKey)
+	})
+
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func openStore() (*store.Store, error) {
+	base, err := os.UserConfigDir() // %APPDATA% on Windows
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(base, "Vigil")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	return store.Open(filepath.Join(dir, "vigil.db"))
+}
+
+// openLog sends logging to <user cache dir>/Vigil/app.log: a GUI app has no
+// console, so this is how field problems get diagnosed.
+func openLog() io.Closer {
+	nothing := io.NopCloser(nil)
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return nothing
+	}
+	dir := filepath.Join(base, "Vigil")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nothing
+	}
+	path := filepath.Join(dir, "app.log")
+	if fi, err := os.Stat(path); err == nil && fi.Size() > 5<<20 {
+		os.Rename(path, path+".old")
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nothing
+	}
+	log.SetOutput(f)
+	return f
+}

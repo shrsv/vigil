@@ -1,0 +1,63 @@
+package scheduler
+
+import (
+	"testing"
+	"time"
+
+	"github.com/shrsv/vigil/internal/domain"
+)
+
+func at(h, m int) time.Time { return time.Date(2026, 12, 25, h, m, 0, 0, time.UTC) }
+
+func TestPromptsOncePerSlot(t *testing.T) {
+	var s Scheduler
+	set := domain.DefaultSettings()
+	if a := s.Step(at(9, 15), set, nil, false, false); a.Kind != Prompt {
+		t.Fatalf("first: %+v", a)
+	}
+	if a := s.Step(at(9, 16), set, nil, false, false); a.Kind != None {
+		t.Fatalf("repeat: %+v", a)
+	}
+	if a := s.Step(at(9, 30), set, nil, false, false); a.Kind != Prompt || a.Pending != 2 {
+		t.Fatalf("next: %+v", a)
+	}
+}
+
+func TestSummaryAfterSleepAndLock(t *testing.T) {
+	var s Scheduler
+	set := domain.DefaultSettings()
+	s.Step(at(9, 15), set, nil, false, false)
+	if a := s.Step(at(11, 0), set, nil, false, false); a.Kind != Summary || a.Pending != 8 {
+		t.Fatalf("sleep: %+v", a)
+	}
+	if a := s.Step(at(11, 15), set, nil, true, false); a.Kind != None {
+		t.Fatalf("locked: %+v", a)
+	}
+	if a := s.Step(at(11, 16), set, nil, false, false); a.Kind != Summary {
+		t.Fatalf("unlock: %+v", a)
+	}
+}
+
+func TestLockedPastEndOfDayStillSummarises(t *testing.T) {
+	var s Scheduler
+	set := domain.DefaultSettings()
+	s.Step(at(20, 30), set, nil, false, false)
+	s.Step(at(21, 0), set, nil, true, false)
+	if a := s.Step(at(22, 0), set, nil, false, false); a.Kind != Summary {
+		t.Fatalf("got %+v", a)
+	}
+}
+
+func TestMutedAndFilledStayQuiet(t *testing.T) {
+	var s Scheduler
+	set := domain.DefaultSettings()
+	if a := s.Step(at(9, 15), set, nil, false, true); a.Kind != None {
+		t.Fatalf("muted: %+v", a)
+	}
+	entries := []domain.Entry{
+		{SlotStart: at(9, 0).Unix(), DurationMin: 30, Text: "x"},
+	}
+	if a := s.Step(at(9, 30), set, entries, false, false); a.Kind != None {
+		t.Fatalf("filled: %+v", a)
+	}
+}

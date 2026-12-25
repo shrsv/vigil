@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Vigil
+Comment=Record what you did, every slot of the day
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/vigil %u
+Terminal=false
+Type=Application
+Icon=vigil
+Categories=Utility;
+StartupWMClass=vigil
+
+ 

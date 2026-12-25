@@ -1,0 +1,182 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Vigil, type Status } from "@/lib/vigil";
+import type { Settings as Values, TraySettings } from "../../bindings/github.com/shrsv/vigil/internal/domain";
+
+const SHORTCUTS = [
+  { value: "rctrl", label: "Right Ctrl twice" },
+  { value: "lctrl", label: "Left Ctrl twice" },
+  { value: "ctrl", label: "Either Ctrl twice" },
+  { value: "shift", label: "Shift twice" },
+  { value: "none", label: "Off" },
+];
+const LENGTHS = [5, 10, 15, 20, 30, 60].map((n) => ({ value: String(n), label: `${n} minutes` }));
+const ANIMATIONS = [
+  { value: "blink", label: "Blink" },
+  { value: "pulse", label: "Pulse (smooth fade)" },
+  { value: "still", label: "Colour change only" },
+];
+const COLORS = [
+  ["idleColor", "All caught up"],
+  ["pendingColor", "Slots pending"],
+  ["alertColor", "New slot alert"],
+] as const;
+
+const toClock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+const toMinutes = (clock: string) => {
+  const [h, m] = clock.split(":").map(Number);
+  return h * 60 + m;
+};
+
+export function Settings({ status }: { status: Status | null }) {
+  const [values, setValues] = useState<Values | null>(null);
+  const [autostart, setAutostart] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    Vigil.Settings().then(setValues).catch((e) => setMessage(String(e)));
+    Vigil.Autostart().then(setAutostart).catch(() => {});
+  }, []);
+
+  if (!values) return <p className="text-muted-foreground">{message || "Loading…"}</p>;
+  const set = (patch: Partial<Values>) => {
+    setValues({ ...values, ...patch });
+    setMessage("");
+  };
+  const setTray = (patch: Partial<TraySettings>) => set({ tray: { ...values.tray, ...patch } });
+  const run = (action: PromiseLike<unknown>, done: string) =>
+    action.then(
+      () => setMessage(done),
+      (e) => setMessage(String(e.message ?? e)),
+    );
+
+  return (
+    <form
+      className="mx-auto max-w-xl space-y-4 pb-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(Vigil.SaveSettings(values), "Saved.");
+      }}
+    >
+      <Section title="Schedule">
+        <Field label="Slot length">
+          <Pick items={LENGTHS} value={String(values.slotMinutes)} onChange={(v) => set({ slotMinutes: Number(v) })} />
+        </Field>
+        <Field label="Day starts">
+          <Input type="time" required value={toClock(values.dayStartMin)} onChange={(e) => set({ dayStartMin: toMinutes(e.target.value) })} />
+        </Field>
+        <Field label="Day ends" hint="00:00 means midnight at the end of the day.">
+          <Input type="time" required value={toClock(values.dayEndMin % 1440)} onChange={(e) => set({ dayEndMin: toMinutes(e.target.value) || 1440 })} />
+        </Field>
+        <Field label="Target slots" hint="Percentages are measured against this.">
+          <Input type="number" min={1} value={values.targetSlots} onChange={(e) => set({ targetSlots: Number(e.target.value) })} />
+        </Field>
+      </Section>
+
+      <Section title="Tray icon">
+        <Field label="Animation">
+          <Pick items={ANIMATIONS} value={values.tray.animation} onChange={(v) => setTray({ animation: v })} />
+        </Field>
+        <Field label="Speed (ms)" hint="Time per blink or pulse step. Smaller is faster.">
+          <Input type="number" min={100} max={3000} step={100} value={values.tray.speedMs} onChange={(e) => setTray({ speedMs: Number(e.target.value) })} />
+        </Field>
+        <Field label="Lasts (seconds)" hint="0 keeps going until you open Vigil.">
+          <Input type="number" min={0} max={600} value={values.tray.seconds} onChange={(e) => setTray({ seconds: Number(e.target.value) })} />
+        </Field>
+        {COLORS.map(([key, label]) => (
+          <Field key={key} label={label}>
+            <span className="flex items-center gap-2">
+              <input type="color" className="h-8 w-14 cursor-pointer rounded border bg-transparent" value={values.tray[key]} onChange={(e) => setTray({ [key]: e.target.value })} />
+              <code className="text-muted-foreground text-xs">{values.tray[key]}</code>
+            </span>
+          </Field>
+        ))}
+        <Field label="Show pending count" hint="The number replaces the V while slots are pending.">
+          <Switch checked={values.tray.showCount} onCheckedChange={(v: boolean) => setTray({ showCount: v })} />
+        </Field>
+        <Button type="button" variant="outline" onClick={() => run(Vigil.TestTray(values), "Watch the tray icon (it may be under the ^ arrow).")}>
+          Test tray icon
+        </Button>
+      </Section>
+
+      <Section title="Notifications">
+        <Field label="Show notifications">
+          <Switch checked={values.notifications} onCheckedChange={(v: boolean) => set({ notifications: v })} />
+        </Field>
+        <Field label="Sound">
+          <Switch checked={values.sound} onCheckedChange={(v: boolean) => set({ sound: v })} />
+        </Field>
+        <Field label="Title" hint="{start}, {end} and {pending} are filled in.">
+          <Input value={values.notifyTitle} onChange={(e) => set({ notifyTitle: e.target.value })} />
+        </Field>
+        <Field label="Second line">
+          <Input value={values.notifyBody} placeholder="Optional" onChange={(e) => set({ notifyBody: e.target.value })} />
+        </Field>
+        <Field label="Reply box hint">
+          <Input value={values.replyPlaceholder} onChange={(e) => set({ replyPlaceholder: e.target.value })} />
+        </Field>
+        <Field label="Summary title" hint="Used when several slots piled up.">
+          <Input value={values.summaryTitle} onChange={(e) => set({ summaryTitle: e.target.value })} />
+        </Field>
+        <Button type="button" variant="outline" onClick={() => run(Vigil.TestNotification(values), "Sample sent. Its buttons record nothing.")}>
+          Test notification
+        </Button>
+      </Section>
+
+      <Section title="General">
+        <Field label="Quick Entry shortcut" hint={status?.hotkeyFailed ? "Double-tap is not available on this system. Use Ctrl+Alt+Space." : "Try it after saving. Ctrl+Alt+Space also works."}>
+          <Pick items={SHORTCUTS} value={values.hotkey} onChange={(v) => set({ hotkey: v })} />
+        </Field>
+        <Field label="Start with Windows">
+          <Switch checked={autostart} onCheckedChange={(on: boolean) => run(Vigil.SetAutostart(on).then(() => setAutostart(on)), "")} />
+        </Field>
+      </Section>
+
+      <div className="bg-background sticky bottom-0 flex items-center gap-3 border-t py-3">
+        <Button type="submit">Save</Button>
+        <span className="text-muted-foreground mr-auto text-sm">{message}</span>
+        <span className="text-muted-foreground text-xs">Version {status?.version}</span>
+      </div>
+    </form>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">{children}</CardContent>
+    </Card>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="grid grid-cols-[10rem_1fr] items-center gap-x-3 gap-y-1 text-sm">
+      <span className="font-medium">{label}</span>
+      <span>{children}</span>
+      {hint && <span className="text-muted-foreground col-start-2 text-xs">{hint}</span>}
+    </label>
+  );
+}
+
+function Pick({ items, value, onChange }: { items: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <Select items={items} value={value} onValueChange={(v) => v && onChange(v as string)}>
+      <SelectTrigger className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((i) => (
+          <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

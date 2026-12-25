@@ -1,0 +1,195 @@
+// Package domain holds Vigil's platform-independent rules: slots, entries,
+// settings and what counts as pending.
+package domain
+
+import (
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Values of Entry.Conscious. Empty means not answered.
+const (
+	Yes    = "yes"
+	KindOf = "kind_of"
+	No     = "no"
+)
+
+func ValidConscious(v string) bool {
+	return v == "" || v == Yes || v == KindOf || v == No
+}
+
+// Entry is what was recorded for one slot. Empty slots are never stored.
+type Entry struct {
+	SlotStart   int64  `json:"slotStart"` // unix seconds, UTC
+	DurationMin int    `json:"durationMin"`
+	Text        string `json:"text"`
+	Conscious   string `json:"conscious"`
+	UpdatedAt   int64  `json:"updatedAt"` // unix milliseconds
+}
+
+// Filled reports whether the entry records anything.
+func (e Entry) Filled() bool { return e.Text != "" || e.Conscious != "" }
+
+type Settings struct {
+	SlotMinutes   int    `json:"slotMinutes"`
+	DayStartMin   int    `json:"dayStartMin"` // minutes after local midnight
+	DayEndMin     int    `json:"dayEndMin"`
+	TargetSlots   int    `json:"targetSlots"` // denominator for stats
+	Hotkey        string `json:"hotkey"`      // see platform.DoubleTapKeys
+	Notifications bool   `json:"notifications"`
+	Sound         bool   `json:"sound"`
+
+	// Notification wording; {start}, {end} and {pending} are replaced.
+	NotifyTitle      string `json:"notifyTitle"`
+	NotifyBody       string `json:"notifyBody"`
+	SummaryTitle     string `json:"summaryTitle"`
+	ReplyPlaceholder string `json:"replyPlaceholder"`
+
+	Tray TraySettings `json:"tray"`
+}
+
+// Tray icon animations.
+const (
+	Blink = "blink"
+	Pulse = "pulse"
+	Still = "still"
+)
+
+type TraySettings struct {
+	Animation    string `json:"animation"`
+	SpeedMs      int    `json:"speedMs"`
+	Seconds      int    `json:"seconds"` // 0 animates until Vigil is opened
+	IdleColor    string `json:"idleColor"`
+	PendingColor string `json:"pendingColor"`
+	AlertColor   string `json:"alertColor"`
+	ShowCount    bool   `json:"showCount"`
+}
+
+// Render fills the placeholders of a notification template.
+func Render(template string, slot Slot, pending int) string {
+	return strings.NewReplacer(
+		"{start}", slot.Start.Format("15:04"),
+		"{end}", slot.End.Format("15:04"),
+		"{pending}", strconv.Itoa(pending),
+	).Replace(template)
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func DefaultSettings() Settings {
+	return Settings{
+		SlotMinutes:   15,
+		DayStartMin:   9 * 60,
+		DayEndMin:     21 * 60,
+		TargetSlots:   40,
+		Hotkey:        "rctrl",
+		Notifications: true,
+		Sound:         true,
+
+		NotifyTitle:      "{start}–{end}: what did you do?",
+		NotifyBody:       "",
+		SummaryTitle:     "{pending} slots pending",
+		ReplyPlaceholder: "What did you do?",
+
+		Tray: TraySettings{
+			Animation:    Blink,
+			SpeedMs:      500,
+			Seconds:      10,
+			IdleColor:    "#312E81",
+			PendingColor: "#D97706",
+			AlertColor:   "#E11D48",
+			ShowCount:    true,
+		},
+	}
+}
+
+func (s Settings) Validate() error {
+	switch s.SlotMinutes {
+	case 5, 10, 15, 20, 30, 60:
+	default:
+		return errors.New("slot length must be 5, 10, 15, 20, 30 or 60 minutes")
+	}
+	if s.DayStartMin < 0 || s.DayEndMin > 24*60 || s.DayEndMin-s.DayStartMin < s.SlotMinutes {
+		return errors.New("active hours must fit at least one slot within one day")
+	}
+	if s.TargetSlots < 1 {
+		return errors.New("target slots must be at least 1")
+	}
+	if strings.TrimSpace(s.NotifyTitle) == "" || strings.TrimSpace(s.SummaryTitle) == "" {
+		return errors.New("notification titles cannot be empty")
+	}
+	t := s.Tray
+	if t.Animation != Blink && t.Animation != Pulse && t.Animation != Still {
+		return errors.New("unknown tray animation")
+	}
+	if t.SpeedMs < 100 || t.SpeedMs > 3000 {
+		return errors.New("animation speed must be 100 to 3000 ms")
+	}
+	if t.Seconds < 0 || t.Seconds > 600 {
+		return errors.New("animation length must be 0 to 600 seconds")
+	}
+	for _, c := range []string{t.IdleColor, t.PendingColor, t.AlertColor} {
+		if !hexColor.MatchString(c) {
+			return errors.New("colours must look like #4F46E5")
+		}
+	}
+	return nil
+}
+
+type Slot struct {
+	Start time.Time
+	End   time.Time
+}
+
+// DaySlots returns the active-hours slots of the local day containing day.
+func DaySlots(day time.Time, s Settings) []Slot {
+	y, m, d := day.Date()
+	at := func(min int) time.Time { return time.Date(y, m, d, 0, min, 0, 0, day.Location()) }
+	var out []Slot
+	for min := s.DayStartMin; min+s.SlotMinutes <= s.DayEndMin; min += s.SlotMinutes {
+		out = append(out, Slot{Start: at(min), End: at(min + s.SlotMinutes)})
+	}
+	return out
+}
+
+// Covering returns the entry whose recorded time span contains t. Matching on
+// the span keeps old entries valid after the slot length is changed.
+func Covering(entries []Entry, t time.Time) (Entry, bool) {
+	u := t.Unix()
+	for _, e := range entries {
+		if e.Filled() && u >= e.SlotStart && u < e.SlotStart+int64(e.DurationMin)*60 {
+			return e, true
+		}
+	}
+	return Entry{}, false
+}
+
+// Pending returns today's slots that have ended and have nothing recorded.
+func Pending(now time.Time, s Settings, entries []Entry) []Slot {
+	var out []Slot
+	for _, slot := range DaySlots(now, s) {
+		if slot.End.After(now) {
+			break
+		}
+		if _, ok := Covering(entries, slot.Start); !ok {
+			out = append(out, slot)
+		}
+	}
+	return out
+}
+
+// LastEnded returns today's most recently ended slot.
+func LastEnded(now time.Time, s Settings) (Slot, bool) {
+	var last Slot
+	found := false
+	for _, slot := range DaySlots(now, s) {
+		if slot.End.After(now) {
+			break
+		}
+		last, found = slot, true
+	}
+	return last, found
+}

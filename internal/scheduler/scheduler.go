@@ -1,0 +1,63 @@
+// Package scheduler decides when to prompt. It is polled with the wall clock
+// rather than sleeping until the next slot, so suspend and resume are safe.
+package scheduler
+
+import (
+	"time"
+
+	"github.com/shrsv/vigil/internal/domain"
+)
+
+type Kind int
+
+const (
+	None    Kind = iota
+	Prompt       // one slot just ended
+	Summary      // several slots piled up (locked, asleep or just started)
+)
+
+type Action struct {
+	Kind    Kind
+	Slot    domain.Slot // the latest pending slot
+	Pending int
+}
+
+type Scheduler struct {
+	seen   time.Time // end of the last slot already handled
+	missed bool      // a slot ended while the screen was locked
+}
+
+// Step is called every few seconds.
+func (s *Scheduler) Step(now time.Time, set domain.Settings, entries []domain.Entry, locked, muted bool) Action {
+	last, ok := domain.LastEnded(now, set)
+	if !ok || !last.End.After(s.seen) {
+		if locked || !s.missed {
+			return Action{}
+		}
+		// Unlocked after the day's last slot ended behind the lock screen.
+		if !ok {
+			s.missed = false
+			return Action{}
+		}
+	}
+	if locked {
+		s.seen, s.missed = last.End, true
+		return Action{}
+	}
+	first := s.seen.IsZero()
+	piledUp := first || s.missed || last.End.Sub(s.seen) > last.End.Sub(last.Start)
+	s.seen, s.missed = last.End, false
+
+	pending := domain.Pending(now, set, entries)
+	if muted || len(pending) == 0 {
+		return Action{}
+	}
+	latest := pending[len(pending)-1]
+	if piledUp && len(pending) > 1 {
+		return Action{Kind: Summary, Slot: latest, Pending: len(pending)}
+	}
+	if !latest.Start.Equal(last.Start) {
+		return Action{}
+	}
+	return Action{Kind: Prompt, Slot: latest, Pending: len(pending)}
+}

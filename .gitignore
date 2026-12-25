@@ -1,0 +1,16 @@
+/.claude/
+/.task/
+/.wails/
+/bin/
+/dist/
+*.syso
+*.tmp
+# Private keys and personal data never belong in this public repo.
+*.key
+*.db
+*.xlsx
+.env*
+frontend/dist/
+frontend/node_modules/
+frontend/bindings/
+build/ios/xcode/wails-path.env

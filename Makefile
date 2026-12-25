@@ -1,0 +1,39 @@
+.PHONY: setup test build-windows installer bump-patch bump-minor bump-major tag-release version
+
+export PATH := $(PATH):$(shell go env GOPATH)/bin
+
+setup:
+	./scripts/setup-dev.sh
+
+test:
+	go test ./internal/...
+
+# Quick local build of the Windows exe (bin/vigil.exe), no release.
+build-windows:
+	wails3 build GOOS=windows
+
+# Local test installer in dist/. Needs makensis.
+installer:
+	./scripts/release/package.sh
+
+version:
+	@cat VERSION
+
+bump-patch:
+	@awk -F'[.-]' '{printf "%d.%d.%d\n", $$1, $$2, $$3+1}' VERSION > VERSION.tmp && mv VERSION.tmp VERSION && cat VERSION
+
+bump-minor:
+	@awk -F'[.-]' '{printf "%d.%d.0\n", $$1, $$2+1}' VERSION > VERSION.tmp && mv VERSION.tmp VERSION && cat VERSION
+
+bump-major:
+	@awk -F'[.-]' '{printf "%d.0.0\n", $$1+1}' VERSION > VERSION.tmp && mv VERSION.tmp VERSION && cat VERSION
+
+# Commit VERSION and its notes, then tag. Pushing the tag publishes a release.
+tag-release:
+	@V=$$(cat VERSION); N=docs/releases/v$$V.md; \
+	test -s $$N || { echo "error: write $$N first" >&2; exit 1; }; \
+	if git status --porcelain | grep -v -e ' VERSION$$' -e " $$N$$" | grep -q .; then \
+		echo "error: commit other changes first" >&2; exit 1; fi; \
+	if git rev-parse -q --verify "v$$V" >/dev/null; then echo "error: v$$V already tagged" >&2; exit 1; fi; \
+	git add VERSION $$N && { git diff --cached --quiet || git commit -m "Release v$$V"; } && \
+	git tag -a "v$$V" -m "v$$V" && echo "tagged v$$V (now: git push --follow-tags)"
