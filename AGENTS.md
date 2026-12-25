@@ -1,25 +1,64 @@
-# Agent instructions for Vigil
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Records what you did in every slot of the day, and whether you used it
-consciously. Windows desktop first; Android and Linux later.
+consciously. Windows first, with a Linux AppImage; Android later.
 
 ## Layout
 
 - `main.go`, `service.go`, `background.go`, `tray.go`: the Wails v3 app.
-- `internal/`: platform-independent logic (`domain`, `store`, `scheduler`, `sync`, `icon`).
+- `internal/`: platform-independent logic (`domain`, `store`, `scheduler`, `cloud`, `export`, `icon`).
   OS-specific code goes in `internal/platform/` only. The UI calls Go services, never OS features.
 - `frontend/`: React, Tailwind v4, shadcn/ui.
 - `worker/`: Cloudflare Worker and D1 (sign-in and sync). Use the `cf` CLI, not wrangler.
 - `assets/brand/`: logo sources. `scripts/render-brand.js` makes the PNGs.
 
+## Architecture
+
+- **UI and Go.** The exported methods of `Vigil` (`service.go`, `sync.go`, `updates.go`,
+  `exporting.go`) are the whole UI API. Wails generates `frontend/bindings/` from them.
+  That folder and `frontend/dist` are gitignored build output.
+- **Events.** Go emits `changed` (entries, settings or update state), `settings` (settings
+  arrived by sync), `sync`, `open:main` and `open:quick`. Call `v.changed()` after you write entries.
+  It reloads the UI and refreshes the tray.
+- **Windows.** One React bundle serves both: `/` is the main window, `/?view=quick` is Quick
+  Entry. Closing a window only hides it. The app stays in the tray.
+- **Slots and entries.** Slots are computed from the settings and never stored. An entry keeps
+  its own duration, so after a slot length change one entry can span several slots. Use
+  `domain.Covering` to match them, not equal start times. Entry starts are Unix seconds.
+  `updated_at` is Unix milliseconds.
+- **Scheduler.** `schedule()` polls every 5 seconds and passes the wall clock to
+  `scheduler.Step`, so suspend and lock are safe. Keep `time.Now().Round(0)` there and in
+  `syncLoop`: it drops the monotonic reading, so time asleep counts.
+- **Sync.** Local writes go to SQLite first and set `dirty`. `internal/cloud` pushes dirty rows
+  and pulls by cursor. The newest `updated_at` wins for each slot. The Worker keeps the losing
+  version in `entry_history`. Settings sync as one JSON document with its own stamp.
+- **Compatibility.** Older apps keep syncing, so D1 migrations and the `/v1` API must stay
+  compatible with them. To change a settings default, extend `Settings.Upgrade`. If you add a
+  setting, set it in `DefaultSettings`, because old saved copies do not have it.
+
 ## Commands
 
 `make secrets-status`, `make setup`, `make test`, `make build-windows`, `make installer`, `make worker-test`, `make worker-deploy`.
 
+`make test` covers `internal/` only. The root package embeds `frontend/dist`, so `go vet .`
+and `go build .` fail until a frontend build exists.
+
+```bash
+go test ./internal/domain -run TestAllSlots        # one Go test
+cd worker && node --test --test-name-pattern='<name>' test/*.test.ts   # one Worker test
+gofmt -l *.go internal && go vet . ./internal/...  # the release workflow requires both clean
+wails3 task run:server                             # bindings, frontend, then the server build
+```
+
+The Worker needs Node 24 or later. `versions.env` pins Node and Wails, `go.mod` pins Go.
+
 ## Checking UI changes
 
-Build with `-tags server` and drive it in a headless browser. Check **both light
-and dark** themes: component variants such as `dark:bg-*` can silently override state colours.
+Build with `-tags server` (`wails3 task run:server`) and drive it in a headless browser.
+It opens the real database in `~/.config/Vigil`, so set `XDG_CONFIG_HOME` to a scratch folder.
+Check **both light and dark** themes: component variants such as `dark:bg-*` can silently override state colours.
 
 ## Code review (lrc / LiveReview)
 
