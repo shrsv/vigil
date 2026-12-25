@@ -337,11 +337,20 @@ func (v *Vigil) showQuick() {
 	v.app.Event.Emit("open:quick")
 }
 
-func (v *Vigil) showMain() {
+func (v *Vigil) showMain() { v.openMain("day") }
+
+// OpenMain leaves Quick Entry for the main window, on the "day" or "settings"
+// tab.
+func (v *Vigil) OpenMain(tab string) {
+	v.quick.Hide()
+	v.openMain(tab)
+}
+
+func (v *Vigil) openMain(tab string) {
 	v.main.Show()
 	v.main.Restore()
 	v.focus(v.main)
-	v.app.Event.Emit("open:main")
+	v.app.Event.Emit("open:main", tab)
 }
 
 func (v *Vigil) focus(w *application.WebviewWindow) {

@@ -133,8 +133,14 @@ you chose. Vigil also fetches its own updates from GitHub.
 "Right Ctrl twice" needs a keyboard hook, because Windows has no ordinary
 shortcut for tapping one key. Vigil only checks for two quick taps of that key and
 records nothing you type. You can change the key or switch it off in Settings.
-`Ctrl+Alt+Space` also opens Quick Entry. The code is in
+`Ctrl+Alt+Space` also opens Quick Entry. From there, **Open Vigil** (`o`) and the
+gear (`,`) take you to the full window and its settings. The code is in
 [`internal/platform`](internal/platform).
+
+**Discord shows its overlay on Vigil.**
+Discord's game list has a game called "Vigil" at `Vigil\vigil.exe`, so from
+version 0.0.7 the Windows app is `vigil-app.exe`. An installed copy renames
+itself when it first runs the newer version.
 
 **Windows says "Windows protected your PC".**
 The installer is not code-signed yet. Choose **More info**, then **Run anyway**.

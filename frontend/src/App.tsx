@@ -22,7 +22,7 @@ function Main() {
   const status = useStatus();
   const [tab, setTab] = useState("day");
 
-  useEffect(() => Events.On("open:main", () => setTab("day")), []);
+  useEffect(() => Events.On("open:main", (e) => setTab([e.data].flat()[0] === "settings" ? "settings" : "day")), []);
   // The day board handles Esc itself; this covers the settings tab.
   useEffect(() => {
     if (tab !== "settings") return;

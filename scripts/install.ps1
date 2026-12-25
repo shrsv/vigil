@@ -26,7 +26,9 @@ try {
 
     Write-Host "Installing..."
     Start-Process "$dir\$setup" -ArgumentList "/S" -Wait
-    Start-Process "$env:LOCALAPPDATA\Programs\Vigil\vigil.exe"
+    $app = "$env:LOCALAPPDATA\Programs\Vigil\vigil-app.exe"
+    if (-not (Test-Path $app)) { $app = "$env:LOCALAPPDATA\Programs\Vigil\vigil.exe" } # 0.0.6 and earlier
+    Start-Process $app
     Write-Host "Vigil $tag is installed and running (look in the tray)."
 } finally {
     Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue

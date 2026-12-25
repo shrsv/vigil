@@ -33,6 +33,9 @@ Unicode true
 ####
 ## Include the wails tools
 ####
+; Not "vigil.exe": Discord takes Vigil\vigil.exe for a game of the same name.
+!define PRODUCT_EXECUTABLE "vigil-app.exe"
+
 !include "wails_tools.nsh"
 
 # The version information for this two must consist of 4 parts
@@ -94,6 +97,8 @@ FunctionEnd
 !macro closeRunning
     nsExec::Exec 'taskkill /F /IM "${PRODUCT_EXECUTABLE}"'
     Pop $0
+    nsExec::Exec 'taskkill /F /IM "vigil.exe"' # its name up to 0.0.6
+    Pop $0
     Sleep 800
 !macroend
 
@@ -107,6 +112,14 @@ Section "${INFO_PRODUCTNAME} (with Start Menu entry)" SecCore
     SetOutPath $INSTDIR
     
     !insertmacro wails.files
+
+    ; Left by 0.0.6 and earlier.
+    Delete "$INSTDIR\vigil.exe"
+    Delete "$INSTDIR\vigil.exe.bak"
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "vigil"
+    ${If} $0 != ""
+        WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "vigil" '"$INSTDIR\${PRODUCT_EXECUTABLE}" --hidden'
+    ${EndIf}
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
@@ -128,6 +141,7 @@ Section "uninstall"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "vigil"
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
+    RMDir /r "$AppData\vigil.exe"
 
     RMDir /r $INSTDIR
 

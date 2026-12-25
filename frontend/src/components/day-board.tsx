@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
-import { X } from "lucide-react";
+import { AppWindow, Settings, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ const KEYS: [string, string][] = [
   ["h / l, ← / →", "Previous / next day"],
   ["t", "Jump to now"],
   ["c", "Calendar"],
+  ["o / ,", "From Quick Entry: open the full window / settings"],
   ["?", "This list"],
 ];
 
@@ -279,6 +280,12 @@ export function DayBoard({ quick }: { quick: boolean }) {
       V: toggleVisual,
       v: toggleVisual,
       "?": () => setHelp((v) => !v),
+      o: () => {
+        if (quick) Vigil.OpenMain("day");
+      },
+      ",": () => {
+        if (quick) Vigil.OpenMain("settings");
+      },
       Escape: () => {
         if (help) setHelp(false);
         else if (visual || selection.length > 1) clearSelection();
@@ -305,8 +312,26 @@ export function DayBoard({ quick }: { quick: boolean }) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {quick && (
+        // The window has no frame, so this is its title bar.
+        <div className="flex items-center gap-2 px-3 pt-2 [--wails-draggable:drag]">
+          <img src="/logo.svg" alt="" className="size-6" />
+          <span className="mr-auto text-sm font-semibold">Vigil</span>
+          <div className="flex items-center [--wails-draggable:no-drag]">
+            <Button size="sm" variant="ghost" title="Open the full window (o)" onClick={() => Vigil.OpenMain("day")}>
+              <AppWindow />
+              Open Vigil
+            </Button>
+            <Button size="icon-sm" variant="ghost" aria-label="Settings" title="Settings (,)" onClick={() => Vigil.OpenMain("settings")}>
+              <Settings />
+            </Button>
+            <Button size="icon-sm" variant="ghost" aria-label="Close" title="Close (Esc)" onClick={() => Vigil.HideWindow(true)}>
+              <X />
+            </Button>
+          </div>
+        </div>
+      )}
       <div className={`flex flex-wrap items-center gap-2 px-3 py-2 ${quick ? "[--wails-draggable:drag]" : ""}`}>
-        {quick && <img src="/logo.svg" alt="Vigil" className="size-6" />}
         <div className="mr-auto [--wails-draggable:no-drag]">
           <DayNav day={day} open={calendar} onOpenChange={setCalendar} onStep={stepDay} onPick={goDate} onNow={goNow} />
         </div>
@@ -314,11 +339,6 @@ export function DayBoard({ quick }: { quick: boolean }) {
         <Badge variant="outline">Kind of {day.kindOf} · {percent(day.kindOf)}%</Badge>
         <Badge variant="outline">No {day.no} · {percent(day.no)}%</Badge>
         <Badge>{day.pending} pending</Badge>
-        {quick && (
-          <Button size="icon-sm" variant="ghost" aria-label="Close" className="[--wails-draggable:no-drag]" onClick={() => Vigil.HideWindow(true)}>
-            <X />
-          </Button>
-        )}
       </div>
       {error && <p className="text-destructive px-3 pb-1 text-sm">{error}</p>}
 

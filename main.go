@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/shrsv/vigil/internal/cloud"
 	"github.com/shrsv/vigil/internal/platform"
@@ -32,8 +33,17 @@ var updatePublicKey []byte
 var version = strings.TrimSpace(versionFile)
 
 func main() {
+	// A process started to apply an update does that and exits here.
+	updater.HandleHelperMode()
+
 	logFile := openLog()
 	defer logFile.Close()
+
+	if moved, err := platform.LeaveLegacyExeName(); err != nil {
+		log.Printf("renaming the app: %v", err)
+	} else if moved {
+		return
+	}
 
 	db, err := openStore()
 	if err != nil {
