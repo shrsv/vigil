@@ -22,7 +22,7 @@ ITEMS=(
   updater.key:VIGIL_UPDATE_KEY
   updater.key.pub:VIGIL_UPDATE_KEY_PUB
   google-oauth.json:GOOGLE_OAUTH_JSON
-  allowed-emails:ALLOWED_EMAILS
+  admin-email:ADMIN_EMAIL
 )
 
 tmp=$(mktemp -d)
@@ -64,8 +64,8 @@ apply() {
   node -e '
     const fs = require("fs"), dir = process.argv[1];
     const google = JSON.parse(fs.readFileSync(dir + "/google-oauth.json"));
-    const emails = fs.readFileSync(dir + "/allowed-emails", "utf8").split(/[\s,]+/).filter(Boolean).join(",");
-    process.stdout.write(`GOOGLE_CLIENT_ID=${google.client_id}\nGOOGLE_CLIENT_SECRET=${google.client_secret}\nALLOWED_EMAILS=${emails}\n`);
+    const admin = fs.readFileSync(dir + "/admin-email", "utf8").trim();
+    process.stdout.write(`GOOGLE_CLIENT_ID=${google.client_id}\nGOOGLE_CLIENT_SECRET=${google.client_secret}\nADMIN_EMAIL=${admin}\n`);
   ' "$DIR" >"$tmp/worker.env"
   (cd worker && npx cf deploy --secrets-file "$tmp/worker.env")
 }

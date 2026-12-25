@@ -69,6 +69,23 @@ func (s *Store) ResendAll() error {
 	return err
 }
 
+// DeleteEntries removes every entry, and rewrites the database so the text does
+// not linger in free pages.
+func (s *Store) DeleteEntries() error {
+	for _, q := range []string{`DELETE FROM entries`, `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`} {
+		if _, err := s.db.Exec(q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ForgetPending stops unsent entries from being uploaded until edited again.
+func (s *Store) ForgetPending() error {
+	_, err := s.db.Exec(`UPDATE entries SET dirty = 0`)
+	return err
+}
+
 // Get loads a JSON value saved with Put. A missing key leaves out unchanged.
 func (s *Store) Get(key string, out any) error {
 	var raw string

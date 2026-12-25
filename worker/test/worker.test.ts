@@ -1,6 +1,6 @@
 // Runs the real Worker against SQLite, with Google mocked.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import worker from "../src/index.ts";
@@ -9,7 +9,9 @@ import { sha256 } from "../src/http.ts";
 /** The part of the D1 API the Worker uses. */
 function d1() {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  for (const file of readdirSync(new URL("../migrations/", import.meta.url)).sort()) {
+    db.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
+  }
   const statement = (sql: string, args: any[] = []) => ({
     bind: (...a: any[]) => statement(sql, a),
     first: async () => db.prepare(sql).all(...args)[0] ?? null,
@@ -27,11 +29,18 @@ function d1() {
   };
 }
 
-const setup = () => ({
+const setup = () => {
+  const env = base();
+  // b is a teammate the admin (a) has invited.
+  env.DB.raw.exec("INSERT INTO invites (email, invited_at) VALUES ('b@example.com', 1)");
+  return env;
+};
+
+const base = () => ({
   DB: d1() as any,
   GOOGLE_CLIENT_ID: "client",
   GOOGLE_CLIENT_SECRET: "secret",
-  ALLOWED_EMAILS: "a@example.com, b@example.com",
+  ADMIN_EMAIL: "A@example.com",
 });
 
 const call = (env: any, path: string, init?: RequestInit) => worker.fetch(new Request("https://vigil.test" + path, init), env);
@@ -83,7 +92,7 @@ test("refuses strangers, wrong verifiers, foreign redirects and bad identities",
   assert.equal((await signIn(env, "stranger@example.com")).status, 403);
   assert.equal((await signIn(env, "a@example.com", { aud: "someone-else" })).status, 502);
   assert.equal((await signIn(env, "a@example.com", { email_verified: false })).status, 502);
-  assert.equal((await signIn({ ...env, ALLOWED_EMAILS: "" }, "a@example.com")).status, 403);
+  assert.equal((await signIn({ ...env, ADMIN_EMAIL: "" }, "a@example.com")).status, 403);
   const code = new URL((await signIn(env, "a@example.com")).headers.get("location")!).searchParams.get("code");
   assert.equal((await post(env, "/auth/token", { code, verifier: "w".repeat(43) })).status, 400);
   const evil = new URLSearchParams({ redirect: "https://evil.example/cb", state: "s", challenge: "c".repeat(43) });
@@ -135,4 +144,47 @@ test("users cannot see each other's entries, and sign-out ends the session", asy
   assert.equal((await sync(env, b)).changes.length, 0);
   await post(env, "/auth/logout", {}, a);
   assert.equal((await post(env, "/v1/sync", {}, a)).status, 401);
+});
+
+test("erasing removes only the caller's data, history included", async () => {
+  const env = setup();
+  const a = await session(env, "a@example.com");
+  const b = await session(env, "b@example.com");
+  await sync(env, a, [entry(900, "first", 1)]);
+  const before = await sync(env, a, [entry(900, "second", 2)]);
+  await sync(env, b, [entry(900, "keep", 1)]);
+  assert.equal((await post(env, "/v1/erase", {})).status, 401);
+  assert.equal((await post(env, "/v1/erase", {}, a)).status, 200);
+  const count = (sql: string) => env.DB.raw.prepare(sql).all()[0].n;
+  assert.equal(count("SELECT count(*) n FROM entries"), 1);
+  assert.equal(count("SELECT count(*) n FROM entry_history"), 0);
+  // Still signed in, and later edits arrive past the old cursor.
+  await sync(env, a, [entry(1800, "new", 3)]);
+  assert.equal((await sync(env, a, [], before.cursor)).changes.length, 1);
+});
+
+test("only the admin manages members, and removal signs them out", async () => {
+  const env = setup();
+  const admin = await session(env, "a@example.com");
+  const mate = await session(env, "b@example.com");
+  const list = async (bearer: string, body?: unknown) => {
+    const res = body ? await post(env, "/v1/members", body, bearer) : await call(env, "/v1/members", { headers: { authorization: `Bearer ${bearer}` } });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  assert.equal((await list(mate)).status, 403);
+  assert.equal((await list(mate, { email: "friend@example.com" })).status, 403);
+  assert.equal((await call(env, "/v1/members")).status, 401);
+  assert.equal((await signIn(env, "c@example.com")).status, 403);
+
+  const added = await list(admin, { email: " C@Example.com " });
+  assert.deepEqual(added.body.members.map((m: any) => [m.email, m.joined]), [["b@example.com", 1], ["c@example.com", 0]]);
+  assert.equal((await signIn(env, "c@example.com")).status, 302);
+  assert.equal((await list(admin, { email: "nonsense" })).status, 400);
+  assert.equal((await list(admin, { email: "a@example.com", remove: true })).status, 400);
+
+  await sync(env, mate, [entry(900, "theirs", 1)]);
+  await list(admin, { email: "b@example.com", remove: true });
+  assert.equal((await post(env, "/v1/sync", {}, mate)).status, 401);
+  assert.equal((await signIn(env, "b@example.com")).status, 403);
+  assert.equal((await sync(env, admin)).changes.length, 0, "the admin does not see a member's entries");
 });

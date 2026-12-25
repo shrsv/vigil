@@ -52,8 +52,38 @@ func TestValidate(t *testing.T) {
 }
 
 func TestRender(t *testing.T) {
-	got := Render("{start}-{end} ({pending})", Slot{Start: at(9, 0), End: at(9, 15)}, 3)
-	if got != "09:00-09:15 (3)" {
-		t.Fatal(got)
+	s := DefaultSettings()
+	entries := []Entry{
+		{SlotStart: at(9, 0).Unix(), DurationMin: 15, Text: "email", Conscious: Yes},
+		{SlotStart: at(9, 30).Unix(), DurationMin: 15, Text: "design", Conscious: KindOf},
+	}
+	// 9:45-10:00 just ended and is being asked about; 9:15 was missed.
+	v := Values(at(10, 0), s, entries, Slot{Start: at(9, 45), End: at(10, 0)})
+	got := Render("{start}-{end} {success} {score} {miss_rate} {fill_rate} {pending} {elapsed}/{total} {streak} {last} {nope}", v)
+	want := "09:45-10:00 33% 50% 33% 67% 2 4/48 0 design {nope}"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	empty := Values(at(9, 15), s, nil, Slot{Start: at(9, 0), End: at(9, 15)})
+	if empty["success"] != "0%" || empty["miss_rate"] != "0%" {
+		t.Fatalf("got %v", empty)
+	}
+	for _, variable := range Variables {
+		if _, ok := v[variable.Name]; !ok {
+			t.Errorf("{%s} is listed but never filled", variable.Name)
+		}
+	}
+}
+
+func TestAllSlots(t *testing.T) {
+	s := DefaultSettings()
+	day := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	all := AllSlots(day, s)
+	if len(all) != 96 || all[0].Start.Hour() != 0 || all[95].End.Day() != 11 {
+		t.Fatalf("got %d slots from %v to %v", len(all), all[0].Start, all[len(all)-1].End)
+	}
+	s.DayStartMin = 9*60 + 10 // boundaries follow the start of the day
+	if first := AllSlots(day, s)[0].Start; first.Minute() != 10 {
+		t.Fatalf("misaligned: %v", first)
 	}
 }

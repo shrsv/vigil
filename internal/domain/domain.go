@@ -5,7 +5,6 @@ package domain
 import (
 	"errors"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -43,7 +42,7 @@ type Settings struct {
 	Sound         bool   `json:"sound"`
 	AutoUpdate    bool   `json:"autoUpdate"` // restart into new versions when idle
 
-	// Notification wording; {start}, {end} and {pending} are replaced.
+	// Notification wording; see Variables for the {placeholders}.
 	NotifyTitle      string `json:"notifyTitle"`
 	NotifyBody       string `json:"notifyBody"`
 	SummaryTitle     string `json:"summaryTitle"`
@@ -69,16 +68,19 @@ type TraySettings struct {
 	ShowCount    bool   `json:"showCount"`
 }
 
-// Render fills the placeholders of a notification template.
-func Render(template string, slot Slot, pending int) string {
-	return strings.NewReplacer(
-		"{start}", slot.Start.Format("15:04"),
-		"{end}", slot.End.Format("15:04"),
-		"{pending}", strconv.Itoa(pending),
-	).Replace(template)
-}
-
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// The title before it mentioned how the day is going.
+const oldTitle = "{start}–{end}: what did you do?"
+
+const defaultTitle = "{start}–{end}: what did you do? ({success} success so far today)"
+
+// Upgrade moves untouched defaults of earlier versions to the current ones.
+func (s *Settings) Upgrade() {
+	if s.NotifyTitle == oldTitle {
+		s.NotifyTitle = defaultTitle
+	}
+}
 
 func DefaultSettings() Settings {
 	return Settings{
@@ -91,7 +93,7 @@ func DefaultSettings() Settings {
 		Sound:         true,
 		AutoUpdate:    true,
 
-		NotifyTitle:      "{start}–{end}: what did you do?",
+		NotifyTitle:      defaultTitle,
 		NotifyBody:       "",
 		SummaryTitle:     "{pending} slots pending",
 		ReplyPlaceholder: "What did you do?",
@@ -155,6 +157,13 @@ func DaySlots(day time.Time, s Settings) []Slot {
 		out = append(out, Slot{Start: at(min), End: at(min + s.SlotMinutes)})
 	}
 	return out
+}
+
+// AllSlots returns the slots of the whole local day, on the same boundaries as
+// the active-hours ones.
+func AllSlots(day time.Time, s Settings) []Slot {
+	s.DayStartMin, s.DayEndMin = s.DayStartMin%s.SlotMinutes, 24*60
+	return DaySlots(day, s)
 }
 
 // Covering returns the entry whose recorded time span contains t. Matching on

@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CopyMenu } from "@/components/copy-menu";
 import { DayNav } from "@/components/day-nav";
 import { CHOICES, toDate, toISO, useDay, Vigil, type DayView, type SlotView } from "@/lib/vigil";
 
@@ -16,7 +17,11 @@ const KEYS: [string, string][] = [
   ["Esc", "Stop writing, then hide the window"],
   ["1 / 2 / 3", "Yes / Kind of / No, again to clear (Alt+number while writing)"],
   ["0", "Clear the answer"],
-  ["Shift + ↓ / ↑", "Select a range, then write or answer"],
+  ["Shift + ↓ / ↑ or click", "Select a range, then write or answer"],
+  ["V, then j / k", "Vim-style line selection; y copies, Esc leaves"],
+  ["Ctrl + click", "Add or remove one slot"],
+  ["Ctrl + A", "Select the whole day, to copy it"],
+  ["Ctrl + C", "Copy the selected slots as a table or CSV"],
   ["Ctrl + D", "Copy the slot above"],
   ["y / p", "Copy / paste a slot"],
   ["n / N", "Next / previous pending slot"],
@@ -32,8 +37,8 @@ function homeSlot(day: DayView): number | undefined {
   const slots = day.slots ?? [];
   const current = slots.find((s) => s.current);
   if (current) return current.start;
-  if (day.isToday) return (slots.filter((s) => s.ended).at(-1) ?? slots[0])?.start;
-  return (slots.find((s) => s.pending) ?? slots[0])?.start;
+  if (day.isToday) return slots[0]?.start;
+  return (slots.find((s) => s.pending) ?? slots.find((s) => s.active) ?? slots[0])?.start;
 }
 
 type Edit = { start: number; original: string; draft: string };
@@ -44,6 +49,12 @@ export function DayBoard({ quick }: { quick: boolean }) {
   const [cursor, setCursor] = useState<number>();
   const [anchor, setAnchor] = useState<number>();
   const [edit, setEditState] = useState<Edit | null>(null);
+  // A hand-picked selection, or the whole day. Otherwise it is the range.
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const [everything, setEverything] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [visual, setVisual] = useState(false); // vim line selection: moving extends
+  const [notice, setNotice] = useState("");
   const [calendar, setCalendar] = useState(false);
   const [help, setHelp] = useState(false);
   const [homing, setHoming] = useState(1); // bumped to jump to "now"
@@ -56,12 +67,37 @@ export function DayBoard({ quick }: { quick: boolean }) {
   const slots = day?.slots ?? [];
   const index = slots.findIndex((s) => s.start === cursor);
   const anchorIndex = slots.findIndex((s) => s.start === anchor);
-  const selection =
+  const range =
     anchorIndex < 0 || index < 0
       ? cursor === undefined
         ? []
         : [cursor]
       : slots.slice(Math.min(index, anchorIndex), Math.max(index, anchorIndex) + 1).map((s) => s.start);
+  const selection = everything ? slots.map((s) => s.start) : (picked ?? range);
+  const clearSelection = () => {
+    setAnchor(undefined);
+    setPicked(null);
+    setEverything(false);
+    setVisual(false);
+  };
+  const toggleVisual = () => {
+    if (visual) return clearSelection();
+    clearSelection();
+    setVisual(true);
+    setAnchor(cursor);
+  };
+  const selectAll = () => {
+    setVisual(false);
+    setAnchor(undefined);
+    setPicked(null);
+    setEverything(true);
+  };
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const setEdit = (next: Edit | null) => {
     editRef.current = next;
@@ -72,7 +108,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
     const e = editRef.current;
     if (!e) return;
     setEdit(null);
-    if (e.draft !== e.original) save(selection.length > 1 ? selection : [e.start], { text: e.draft });
+    if (e.draft !== e.original) save(!everything && selection.length > 1 ? selection : [e.start], { text: e.draft });
   };
   const startEdit = (slot?: SlotView) => {
     if (slot) setEdit({ start: slot.start, original: slot.text, draft: slot.text });
@@ -81,21 +117,22 @@ export function DayBoard({ quick }: { quick: boolean }) {
   const move = (to: number, extend = false) => {
     const next = slots[Math.max(0, Math.min(slots.length - 1, to))];
     if (!next) return;
-    setAnchor(extend ? (anchor ?? cursor) : undefined);
+    if (!visual) clearSelection();
+    if (extend && !visual) setAnchor(anchor ?? cursor);
     setCursor(next.start);
   };
 
   const goNow = () => {
     commit();
     setDate("");
-    setAnchor(undefined);
+    clearSelection();
     setCalendar(false);
     setHoming((n) => n + 1);
   };
   const goDate = (iso: string) => {
     commit();
     setCalendar(false);
-    setAnchor(undefined);
+    clearSelection();
     setDate(iso === toISO(new Date()) ? "" : iso);
     setHoming((n) => n + 1);
   };
@@ -139,6 +176,8 @@ export function DayBoard({ quick }: { quick: boolean }) {
   );
 
   const onKey = (e: KeyboardEvent) => {
+    // The account and copy menus handle their own keys.
+    if (document.querySelector("[data-own-keys]")) return;
     if (!day || e.isComposing || calendar) return; // the calendar has its own keys
     const slot = slots[index];
     const stop = () => {
@@ -148,6 +187,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
     // The three answers exclude each other; repeating the current one clears it.
     const answer = (value: string) => {
       if (selection.length === 0) return;
+      if (everything) return setNotice("The whole day is selected for copying. Press Esc to answer slots.");
       const already = selection.every((start) => slots.find((s) => s.start === start)?.conscious === value);
       save(selection, { conscious: already ? "" : value });
     };
@@ -156,6 +196,18 @@ export function DayBoard({ quick }: { quick: boolean }) {
     if (altDigit >= 0) {
       stop();
       answer(CHOICES[altDigit].value);
+      return;
+    }
+    const chord = (e.ctrlKey || e.metaKey) && !editRef.current ? e.key.toLowerCase() : "";
+    if (chord === "a") {
+      stop();
+      selectAll();
+      return;
+    }
+    // Highlighted text is left to the usual copy.
+    if (chord === "c" && !window.getSelection()?.toString()) {
+      stop();
+      if (selection.length) setCopying(true);
       return;
     }
     if (e.ctrlKey && e.key.toLowerCase() === "d") {
@@ -215,18 +267,21 @@ export function DayBoard({ quick }: { quick: boolean }) {
       "2": () => answer("kind_of"),
       "3": () => answer("no"),
       "0": () => {
-        if (selection.length) save(selection, { conscious: "" });
+        if (selection.length && !everything) save(selection, { conscious: "" });
       },
       y: () => {
+        if (visual) return setCopying(true); // as in vim, y takes the selection
         if (slot) yanked.current = { text: slot.text, conscious: slot.conscious };
       },
       p: () => {
-        if (yanked.current && selection.length) save(selection, yanked.current);
+        if (yanked.current && selection.length && !everything) save(selection, yanked.current);
       },
+      V: toggleVisual,
+      v: toggleVisual,
       "?": () => setHelp((v) => !v),
       Escape: () => {
         if (help) setHelp(false);
-        else if (anchor !== undefined) setAnchor(undefined);
+        else if (visual || selection.length > 1) clearSelection();
         else Vigil.HideWindow(quick);
       },
     };
@@ -288,14 +343,22 @@ export function DayBoard({ quick }: { quick: boolean }) {
               onClick={(e) => {
                 if (editing) return;
                 commit();
-                setAnchor(e.shiftKey ? (anchor ?? cursor) : undefined);
+                if (e.ctrlKey || e.metaKey) {
+                  const next = selection.includes(slot.start) ? selection.filter((s) => s !== slot.start) : [...selection, slot.start];
+                  clearSelection();
+                  setPicked(next);
+                } else {
+                  clearSelection();
+                  if (e.shiftKey) setAnchor(anchor ?? cursor);
+                }
                 setCursor(slot.start);
               }}
               className={[
                 COLUMNS,
-                "min-h-11 scroll-mt-10 border-b border-l-4 py-1 last:border-b-0",
+                "min-h-11 scroll-mt-10 border-b border-l-4 py-1 select-none last:border-b-0",
+                !slot.active ? "bg-muted/30" : "",
                 slot.current ? "border-l-primary bg-primary/10" : "border-l-transparent",
-                selection.includes(slot.start) && selection.length > 1 ? "bg-accent" : "",
+                selection.includes(slot.start) && selection.length > 1 ? "!bg-primary/20" : "",
                 here ? "ring-primary relative ring-2 ring-inset" : "",
                 !slot.ended && !slot.current ? "opacity-50" : "",
               ].join(" ")}
@@ -318,11 +381,11 @@ export function DayBoard({ quick }: { quick: boolean }) {
                     className="cursor-text truncate py-1 text-sm"
                     title={slot.text}
                     onClick={(e) => {
-                      if (e.shiftKey) return;
+                      if (e.shiftKey || e.ctrlKey || e.metaKey) return; // selecting
                       commit();
                       startEdit(slot);
                       setCursor(slot.start);
-                      setAnchor(undefined);
+                      clearSelection();
                       e.stopPropagation();
                     }}
                   >
@@ -356,9 +419,28 @@ export function DayBoard({ quick }: { quick: boolean }) {
         {slots.length === 0 && <p className="text-muted-foreground p-6 text-center">No slots on this day.</p>}
       </div>
 
-      <p className="text-muted-foreground px-3 py-1.5 text-xs">
-        {edit ? "Enter save and go down · Esc stop writing · Alt+1/2/3 answer" : "j/k move · Enter write · 1/2/3 answer · h/l day · t now · ? all keys · Esc hide"}
-      </p>
+      <div className="flex items-center gap-2 px-3 py-1.5">
+        <p className="text-muted-foreground mr-auto min-w-0 truncate text-xs" role="status">
+          {notice ||
+            (edit
+              ? "Enter save and go down · Esc stop writing · Alt+1/2/3 answer"
+              : visual
+                ? `-- VISUAL -- ${selection.length} selected · j/k extend · y copy · Esc leave`
+                : selection.length > 1
+                ? `${selection.length} slots selected · Ctrl+C copy · Esc clear`
+                : "j/k move · Enter write · 1/2/3 answer · h/l day · t now · ? all keys · Esc hide")}
+        </p>
+        <Button size="sm" variant="ghost" onClick={everything ? clearSelection : selectAll}>
+          {everything ? "Clear" : "Select all"}
+        </Button>
+        <CopyMenu
+          date={day.date}
+          slots={slots.filter((s) => selection.includes(s.start))}
+          open={copying}
+          onOpenChange={setCopying}
+          onDone={setNotice}
+        />
+      </div>
 
       {help && (
         <div className="bg-background/95 absolute inset-0 z-20 overflow-auto p-6" onClick={() => setHelp(false)}>

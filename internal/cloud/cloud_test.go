@@ -33,6 +33,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/auth/token":
 		s.signedIn = true
 		json.NewEncoder(w).Encode(map[string]string{"token": "t", "email": s.email})
+	case "/v1/members":
+		if s.email != "a@example.com" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"members": []Member{{Email: "mate@example.com"}}})
+	case "/v1/erase":
+		clear(s.rows)
 	case "/v1/sync":
 		if !s.signedIn || r.Header.Get("Authorization") != "Bearer t" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -110,6 +118,33 @@ func TestSignInAndSync(t *testing.T) {
 		t.Fatalf("nothing new: changed=%v err=%v", changed, err)
 	}
 
+	if m, err := c.Members(ctx, "", false); err != nil || !m.Admin || len(m.Members) != 1 {
+		t.Fatalf("admin: %+v %v", m, err)
+	}
+	fake.email = "b@example.com"
+	if m, err := c.Members(ctx, "x@example.com", false); err != nil || m.Admin {
+		t.Fatalf("not the admin: %+v %v", m, err)
+	}
+	fake.email = "a@example.com"
+
+	// Erasing the server's copy keeps the local one and does not re-upload it.
+	unsent := "typed just before erasing"
+	if err := db.Patch(2700, 15, &unsent, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EraseServer(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.rows) != 0 {
+		t.Fatalf("uploaded again: %+v", fake.rows)
+	}
+	if got, _ := db.Range(time.Unix(0, 0), time.Unix(3600, 0)); len(got) != 3 {
+		t.Fatalf("local entries: %+v", got)
+	}
+
 	// A revoked session signs out and keeps the entries.
 	fake.signedIn = false
 	if _, err := c.Sync(ctx); err == nil {
@@ -117,6 +152,20 @@ func TestSignInAndSync(t *testing.T) {
 	}
 	if s, _ := c.Status(); s.SignedIn || s.Error == "" {
 		t.Fatalf("status: %+v", s)
+	}
+	// Erasing removes the entries, and then any account may sign in.
+	if err := c.Erase(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.Range(time.Unix(0, 0), time.Unix(3600, 0)); len(got) != 0 {
+		t.Fatalf("entries survived: %+v", got)
+	}
+	fake.email = "c@example.com"
+	if err := c.SignIn(ctx, ts.URL, browser); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SignOut(ctx); err != nil {
+		t.Fatal(err)
 	}
 	// Another account must not receive this computer's entries.
 	fake.email = "b@example.com"

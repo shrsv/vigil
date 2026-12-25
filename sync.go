@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"time"
 
@@ -11,18 +12,27 @@ import (
 // defaultServer is the address offered before the user chooses one.
 const defaultServer = "https://vigil.cachedthoughts.workers.dev"
 
-// syncLoop runs shortly after each local edit, and every few minutes to pick up
-// edits made on other devices.
+// syncLoop syncs once per slot length, and at once when asked (at start and
+// after signing in).
 func (v *Vigil) syncLoop() {
-	tick := time.NewTicker(2 * time.Minute)
+	var last time.Time // zero, so the first pass syncs
+	tick := time.NewTicker(30 * time.Second)
 	for {
-		if err := v.SyncNow(); err != nil {
-			log.Printf("sync: %v", err)
+		every := 15 * time.Minute
+		if set, err := v.store.Settings(); err == nil {
+			every = time.Duration(set.SlotMinutes) * time.Minute
+		}
+		// Round(0) drops the monotonic reading, so time asleep counts.
+		if now := time.Now().Round(0); now.Sub(last) >= every {
+			last = now
+			if err := v.SyncNow(); err != nil {
+				log.Printf("sync: %v", err)
+			}
 		}
 		select {
 		case <-tick.C:
 		case <-v.syncSoon:
-			time.Sleep(3 * time.Second) // let a burst of edits finish
+			last = time.Time{}
 		}
 	}
 }
@@ -67,4 +77,44 @@ func (v *Vigil) SignOut() error {
 	err := v.cloud.SignOut(ctx)
 	v.app.Event.Emit("sync")
 	return err
+}
+
+// DeleteData erases this computer's entries. The UI has the user type the word.
+func (v *Vigil) DeleteData(confirm string) error {
+	if confirm != "DELETE" {
+		return errors.New("type DELETE to confirm")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := v.cloud.Erase(ctx)
+	v.changed()
+	v.app.Event.Emit("sync")
+	return err
+}
+
+// DeleteCloudData erases the server's copy. This computer keeps its entries.
+func (v *Vigil) DeleteCloudData(confirm string) error {
+	if confirm != "DELETE" {
+		return errors.New("type DELETE to confirm")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := v.cloud.EraseServer(ctx)
+	v.app.Event.Emit("sync")
+	return err
+}
+
+// Members lists who may sign in to the server; only its admin gets a list.
+func (v *Vigil) Members() (cloud.Members, error) { return v.changeMembers("", false) }
+
+func (v *Vigil) Invite(email string) (cloud.Members, error) { return v.changeMembers(email, false) }
+
+func (v *Vigil) RemoveMember(email string) (cloud.Members, error) {
+	return v.changeMembers(email, true)
+}
+
+func (v *Vigil) changeMembers(email string, remove bool) (cloud.Members, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return v.cloud.Members(ctx, email, remove)
 }

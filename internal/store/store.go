@@ -100,6 +100,7 @@ func (s *Store) Settings() (domain.Settings, error) {
 		return out, err
 	}
 	err = json.Unmarshal([]byte(raw), &out)
+	out.Upgrade()
 	return out, err
 }
 

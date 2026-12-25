@@ -39,11 +39,17 @@ remembered it.
   the current slot already selected. Fill the gaps and press Esc.
 - **In a meeting for an hour?** Select the four slots with Shift+arrows and fill
   them at once.
+- **Working late?** All 24 hours are there to fill in. Your working hours only
+  decide when Vigil asks.
 - **Stepped away?** Vigil stays quiet while your screen is locked, then sends one
   summary when you return.
 - **A glance at the tray** tells you whether you are caught up, and how many slots
   are waiting.
 - **Look back** at any day with the calendar.
+- **Take it with you.** Copy slots as a Markdown table or CSV, or export every day
+  to Excel, one sheet per day.
+- **A nudge with numbers.** Notifications say how the day is going, for example
+  "33% success so far today". You choose the wording from 22 variables.
 
 ![The day view in dark mode](docs/images/day-dark.png)
 
@@ -62,6 +68,18 @@ administrator rights are needed.
 Then open **Settings** once to set your working hours (09:00 to 21:00 by
 default), and try **Test notification**.
 
+## Use it with your team
+
+Each person has their own account and their own entries. You never see each
+other's.
+
+1. Sign in from the avatar at the top right.
+2. If you run the server, open **Settings, Team** and add a teammate's Google
+   address.
+3. They install Vigil and sign in with that address.
+
+Removing someone signs them out at once. See [how sync works](docs/sync.md).
+
 ## Keyboard
 
 | Key | Does |
@@ -69,10 +87,14 @@ default), and try **Test notification**.
 | `j` / `k`, `↓` / `↑` | Next / previous slot |
 | `Enter` | Write in the slot; press again to save and move down |
 | `1` `2` `3` | Yes / Kind of / No; press again to clear (`Alt`+number while writing) |
-| `Shift` + `↓` / `↑` | Select several slots |
+| `Shift` + `↓` / `↑`, or `Shift`+click | Select a range |
+| `Ctrl`+click | Add or remove one slot |
+| `Ctrl+A` | Select the whole day, to copy it |
 | `h` / `l`, `←` / `→` | Previous / next day |
 | `t` | Jump to now |
 | `c` | Calendar |
+| `V`, then `j` `k` | Vim-style selection; `y` copies |
+| `Ctrl+C` | Copy the selected slots as a table or CSV |
 | `?` | All shortcuts |
 | `Esc` | Stop writing, then hide |
 
@@ -111,8 +133,18 @@ Uninstall from Windows Settings. Your entries stay in `%APPDATA%\Vigil` until yo
 delete that folder.
 
 **Can I sync between computers?**
-Yes, with Google sign-in and a Vigil sync server. It is a small Cloudflare Worker
-you can [run yourself](docs/sync.md). Sign in under Settings, Sync.
+Yes. Sign in with Google from the avatar at the top right. The built-in server is
+by invitation; you can also [run your own](docs/sync.md), a small Cloudflare
+Worker. Vigil syncs once per slot length, and when you press **Sync now**. If two
+computers change the same slot, the later change wins.
+
+**What can the person who runs the server see?**
+The app shows each person only their own entries. Whoever controls the server's
+database is technically able to read what is stored in it.
+
+**How do I delete my data?**
+Settings, Data. You can delete the entries on this computer or the copy in the
+cloud; each asks you to type DELETE.
 
 **Phone? Linux?**
 Not yet. Android is next, then Linux.

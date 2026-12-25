@@ -22,16 +22,30 @@ in the `entry_history` table.
    https://vigil.<your-subdomain>.workers.dev/auth/google/callback
    ```
 
-   While the app is in testing, add each person as a test user.
+   Under **Audience**, publish the app, so that invited people need not also be
+   listed as test users. Vigil asks only for name and email, which needs no review
+   by Google. The server's `/` and `/privacy` pages serve as its home page and
+   privacy policy.
 
 5. Save the values in `~/.config/vigil-release/`: `google-oauth.json` as
-   `{"client_id": "…", "client_secret": "…"}`, and `allowed-emails` with the
-   addresses allowed to sign in (nobody else can). Then run `make secrets-apply`.
+   `{"client_id": "…", "client_secret": "…"}`, and `admin-email` with your own
+   Google address. Then run `make secrets-apply`.
 
 `https://vigil.<your-subdomain>.workers.dev/health` should then list `google`.
 
 The app offers the server set as `defaultServer` in [`sync.go`](../sync.go); any
-other address can be typed under **Settings, Sync**.
+other address can be typed in the account menu before signing in.
+
+## Who can sign in
+
+The admin (`ADMIN_EMAIL`), and whoever the admin adds under **Settings, Team** in
+the app. Each person has a separate set of entries. Removing someone ends their
+sessions; their entries stay in the database in case they are invited again.
+
+## When the app syncs
+
+Once per slot length while signed in, at start, after sign-in and on **Sync
+now**. `POST /v1/erase` deletes the signed-in user's entries and their history.
 
 ## Secrets
 

@@ -3,6 +3,7 @@
 // code on its own loopback address, which it swaps for a session token.
 import { fail, json, page, randomToken, sha256, type Env } from "../http.ts";
 import { providers, type Identity } from "./providers.ts";
+import { allowed } from "../members.ts";
 
 const TEN_MINUTES = 10 * 60_000;
 const SESSION_IDLE_LIMIT = 180 * 24 * 3600_000;
@@ -52,8 +53,9 @@ export async function callback(env: Env, url: URL, name: string) {
     console.error("sign-in failed", e);
     return page(502, "Sign-in failed. Start again from Vigil.");
   }
-  const allowed = (env.ALLOWED_EMAILS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-  if (!allowed.includes(identity.email)) return page(403, `${identity.email} is not on this Vigil server's allowed list.`);
+  if (!(await allowed(env, identity.email))) {
+    return page(403, `${identity.email} has not been invited to this Vigil server. Ask the person who runs it.`);
+  }
 
   const userId = await findOrCreateUser(env, name, identity);
   const oneTime = randomToken();

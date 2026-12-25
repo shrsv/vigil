@@ -5,7 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Vigil, type Status } from "@/lib/vigil";
-import { SyncSection } from "@/screens/sync-section";
+import { SyncPanel } from "@/components/account";
+import { Data } from "@/screens/data";
+import { Team } from "@/screens/team";
+import { NotificationWording } from "@/screens/notification-wording";
 import type { Settings as Values, TraySettings } from "../../bindings/github.com/shrsv/vigil/internal/domain";
 
 const SHORTCUTS = [
@@ -63,13 +66,17 @@ export function Settings({ status }: { status: Status | null }) {
         run(Vigil.SaveSettings(values), "Saved.");
       }}
     >
-      <SyncSection />
+      <Section title="Sync">
+        <SyncPanel />
+      </Section>
+
+      <Team />
 
       <Section title="Schedule">
         <Field label="Slot length">
           <Pick items={LENGTHS} value={String(values.slotMinutes)} onChange={(v) => set({ slotMinutes: Number(v) })} />
         </Field>
-        <Field label="Day starts">
+        <Field label="Day starts" hint="Notifications and pending counts cover these hours. Any slot can still be filled in.">
           <Input type="time" required value={toClock(values.dayStartMin)} onChange={(e) => set({ dayStartMin: toMinutes(e.target.value) })} />
         </Field>
         <Field label="Day ends" hint="00:00 means midnight at the end of the day.">
@@ -113,18 +120,10 @@ export function Settings({ status }: { status: Status | null }) {
         <Field label="Sound">
           <Switch checked={values.sound} onCheckedChange={(v: boolean) => set({ sound: v })} />
         </Field>
-        <Field label="Title" hint="{start}, {end} and {pending} are filled in.">
-          <Input value={values.notifyTitle} onChange={(e) => set({ notifyTitle: e.target.value })} />
-        </Field>
-        <Field label="Second line">
-          <Input value={values.notifyBody} placeholder="Optional" onChange={(e) => set({ notifyBody: e.target.value })} />
-        </Field>
         <Field label="Reply box hint">
           <Input value={values.replyPlaceholder} onChange={(e) => set({ replyPlaceholder: e.target.value })} />
         </Field>
-        <Field label="Summary title" hint="Used when several slots piled up.">
-          <Input value={values.summaryTitle} onChange={(e) => set({ summaryTitle: e.target.value })} />
-        </Field>
+        <NotificationWording values={values} set={set} />
         <Button type="button" variant="outline" onClick={() => run(Vigil.TestNotification(values), "Sample sent. Its buttons record nothing.")}>
           Test notification
         </Button>
@@ -154,6 +153,8 @@ export function Settings({ status }: { status: Status | null }) {
           Check for updates
         </Button>
       </Section>
+
+      <Data />
 
       <div className="bg-background sticky bottom-0 flex items-center gap-3 border-t py-3">
         <Button type="submit">Save</Button>

@@ -215,6 +215,93 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 func (c *Client) SignOut(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.signOut(ctx)
+}
+
+// Erase signs out and deletes every entry on this computer. The server's copy
+// is untouched.
+func (c *Client) Erase(ctx context.Context) error {
+	// Held throughout, so a sync cannot bring entries back halfway.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.signOut(ctx); err != nil {
+		return err
+	}
+	if err := c.Store.DeleteEntries(); err != nil {
+		return err
+	}
+	s, err := c.load()
+	if err != nil {
+		return err
+	}
+	s.Owner = "" // nothing left that belongs to anyone
+	return c.Store.Put(stateKey, s)
+}
+
+// EraseServer deletes everything this account has on the server. This computer
+// keeps its entries and stays signed in; only later edits are sent again.
+func (c *Client) EraseServer(ctx context.Context) error {
+	// Held throughout, so a sync cannot upload halfway.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, err := c.load()
+	if err != nil {
+		return err
+	}
+	token, err := c.Secrets.Open(s.Token)
+	if err != nil {
+		return err
+	}
+	if len(token) == 0 {
+		return errors.New("sign in to delete the data in the cloud")
+	}
+	if err := c.call(ctx, http.MethodPost, s.Server+"/v1/erase", string(token), struct{}{}, nil); err != nil {
+		return err
+	}
+	return c.Store.ForgetPending()
+}
+
+// Member is someone the admin has invited.
+type Member struct {
+	Email     string `json:"email"`
+	InvitedAt int64  `json:"invitedAt"` // unix milliseconds
+	LastSeen  int64  `json:"lastSeen"`  // unix milliseconds; 0 when not signed in
+	Joined    int    `json:"joined"`    // 1 once they have signed in
+}
+
+// Members is the server's invite list. Admin is false for everyone else.
+type Members struct {
+	Admin   bool     `json:"admin"`
+	Members []Member `json:"members"`
+}
+
+var errForbidden = errors.New("only the admin can manage who has access")
+
+// Members reads the invite list, after adding or removing email if one is
+// given. It reports Admin false when signed out or not the admin.
+func (c *Client) Members(ctx context.Context, email string, remove bool) (Members, error) {
+	s, err := c.load()
+	if err != nil {
+		return Members{}, err
+	}
+	token, err := c.Secrets.Open(s.Token)
+	if err != nil || len(token) == 0 {
+		return Members{}, err
+	}
+	method, body := http.MethodGet, any(nil)
+	if email != "" {
+		method, body = http.MethodPost, map[string]any{"email": email, "remove": remove}
+	}
+	out := Members{Admin: true}
+	err = c.call(ctx, method, s.Server+"/v1/members", string(token), body, &out)
+	if errors.Is(err, errForbidden) {
+		return Members{}, nil
+	}
+	return out, err
+}
+
+// signOut expects c.mu to be held.
+func (c *Client) signOut(ctx context.Context) error {
 	s, err := c.load()
 	if err != nil {
 		return err
@@ -306,6 +393,9 @@ func (c *Client) call(ctx context.Context, method, address, token string, body, 
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized && token != "" {
 		return ErrSignedOut
+	}
+	if res.StatusCode == http.StatusForbidden && token != "" {
+		return errForbidden
 	}
 	if res.StatusCode/100 != 2 {
 		var failure struct {

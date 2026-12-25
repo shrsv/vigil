@@ -61,3 +61,4 @@ need to know (breaking changes, new steps, known issues). Not a commit list.
 No keys, databases, exports or email addresses in it. Secrets live in
 `~/.config/vigil-release/`; `make secrets-status|push|pull|apply` manages them
 (`scripts/secrets.sh`). The sync server is `vigil.cachedthoughts.workers.dev`.
+Only its admin (`ADMIN_EMAIL`) can invite people; the Google app is published.

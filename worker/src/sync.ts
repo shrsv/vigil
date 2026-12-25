@@ -91,3 +91,13 @@ export async function sync(env: Env, req: Request, userId: string) {
     more,
   });
 }
+
+/** Deletes everything the user has stored. The account and sessions remain, and
+ *  users.rev keeps counting so other devices' cursors stay valid. */
+export async function erase(env: Env, userId: string) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM entries WHERE user_id = ?1").bind(userId),
+    env.DB.prepare("DELETE FROM entry_history WHERE user_id = ?1").bind(userId),
+  ]);
+  return json({ ok: true });
+}

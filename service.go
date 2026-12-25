@@ -40,6 +40,8 @@ type Vigil struct {
 type SlotView struct {
 	Start     int64  `json:"start"`
 	Label     string `json:"label"`
+	End       string `json:"end"`
+	Active    bool   `json:"active"` // inside the hours that prompt
 	Text      string `json:"text"`
 	Conscious string `json:"conscious"`
 	Current   bool   `json:"current"` // the slot now running
@@ -91,34 +93,42 @@ func (v *Vigil) Day(date string) (DayView, error) {
 		Slots:   []SlotView{},
 	}
 	shown := map[int64]bool{}
-	add := func(start, end time.Time, e domain.Entry) {
+	add := func(start, end time.Time, active bool, e domain.Entry) {
 		s := SlotView{
 			Start:     start.Unix(),
 			Label:     start.Format("15:04"),
+			End:       end.Format("15:04"),
+			Active:    active,
 			Text:      e.Text,
 			Conscious: e.Conscious,
 			Current:   !now.Before(start) && now.Before(end),
 			Ended:     !end.After(now),
 		}
-		if s.Ended && !e.Filled() {
+		if s.Active && s.Ended && !e.Filled() {
 			s.Pending = true
 			view.Pending++
 		}
 		view.Slots = append(view.Slots, s)
 	}
+	// Every slot of the day can be filled in; the active hours only decide
+	// which ones prompt and count as pending.
+	active := map[int64]bool{}
 	for _, slot := range domain.DaySlots(day, set) {
+		active[slot.Start.Unix()] = true
+	}
+	for _, slot := range domain.AllSlots(day, set) {
 		e, ok := domain.Covering(entries, slot.Start)
 		if ok {
 			shown[e.SlotStart] = true
 		}
-		add(slot.Start, slot.End, e)
+		add(slot.Start, slot.End, active[slot.Start.Unix()], e)
 	}
-	// Entries made outside today's active hours or with another slot length
+	// Entries made with another slot length or alignment
 	// still get a row, so nothing recorded is ever hidden.
 	for _, e := range entries {
 		if e.Filled() && !shown[e.SlotStart] {
 			start := time.Unix(e.SlotStart, 0)
-			add(start, start.Add(time.Duration(e.DurationMin)*time.Minute), e)
+			add(start, start.Add(time.Duration(e.DurationMin)*time.Minute), false, e)
 		}
 	}
 	slices.SortFunc(view.Slots, func(a, b SlotView) int { return cmp.Compare(a.Start, b.Start) })
@@ -188,7 +198,6 @@ func (v *Vigil) patch(start int64, text, conscious *string) error {
 		return err
 	}
 	v.changed()
-	v.requestSync()
 	return nil
 }
 
@@ -250,9 +259,36 @@ func (v *Vigil) TestNotification(set domain.Settings) error {
 		return err
 	}
 	v.registerActions(set)
-	now := time.Now().Truncate(time.Duration(set.SlotMinutes) * time.Minute)
-	sample := domain.Slot{Start: now.Add(-time.Duration(set.SlotMinutes) * time.Minute), End: now}
-	return v.sendPrompt(set, sample, 3, testSlot)
+	return v.sendPrompt(set, sampleSlot(set), testSlot)
+}
+
+// sampleSlot is the slot that has just ended, for previews.
+func sampleSlot(set domain.Settings) domain.Slot {
+	length := time.Duration(set.SlotMinutes) * time.Minute
+	end := time.Now().Truncate(length)
+	return domain.Slot{Start: end.Add(-length), End: end}
+}
+
+// Variables lists the placeholders notification wording can use.
+func (v *Vigil) Variables() []domain.Variable { return domain.Variables }
+
+type Preview struct {
+	Title   string `json:"title"`
+	Body    string `json:"body"`
+	Summary string `json:"summary"`
+}
+
+// Preview renders unsaved wording with today's numbers.
+func (v *Vigil) Preview(set domain.Settings) (Preview, error) {
+	if set.SlotMinutes < 1 {
+		return Preview{}, errors.New("slot length is not set")
+	}
+	values := v.values(set, sampleSlot(set))
+	return Preview{
+		Title:   domain.Render(set.NotifyTitle, values),
+		Body:    domain.Render(set.NotifyBody, values),
+		Summary: domain.Render(set.SummaryTitle, values),
+	}, nil
 }
 
 func (v *Vigil) showQuick() {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AccountMenu } from "@/components/account";
 import { DayBoard } from "@/components/day-board";
 import { Settings } from "@/screens/settings";
 import { useStatus, Vigil } from "@/lib/vigil";
@@ -26,7 +27,7 @@ function Main() {
   useEffect(() => {
     if (tab !== "settings") return;
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector('[data-slot="select-content"]')) Vigil.HideWindow(false);
+      if (e.key === "Escape" && !document.querySelector('[data-slot="select-content"], [data-own-keys]')) Vigil.HideWindow(false);
     };
     window.addEventListener("keydown", esc, true);
     return () => window.removeEventListener("keydown", esc, true);
@@ -48,6 +49,7 @@ function Main() {
             <TabsTrigger value="day">Day</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
           </TabsList>
+          <AccountMenu />
         </header>
         <TabsContent value="day" className="flex min-h-0 flex-col">
           <DayBoard quick={false} />

@@ -114,11 +114,11 @@ func (v *Vigil) notify(a scheduler.Action, set domain.Settings) {
 	var err error
 	switch a.Kind {
 	case scheduler.Prompt:
-		err = v.sendPrompt(set, a.Slot, a.Pending, strconv.FormatInt(a.Slot.Start.Unix(), 10))
+		err = v.sendPrompt(set, a.Slot, strconv.FormatInt(a.Slot.Start.Unix(), 10))
 	case scheduler.Summary:
 		err = v.notifier.SendNotification(notifications.NotificationOptions{
 			ID:    "summary",
-			Title: domain.Render(set.SummaryTitle, a.Slot, a.Pending),
+			Title: domain.Render(set.SummaryTitle, v.values(set, a.Slot)),
 			Body:  "Click to fill them in.",
 			Sound: sound(set),
 		})
@@ -128,12 +128,23 @@ func (v *Vigil) notify(a scheduler.Action, set domain.Settings) {
 	}
 }
 
+// values fills the notification variables from today's entries.
+func (v *Vigil) values(set domain.Settings, slot domain.Slot) map[string]string {
+	now := time.Now()
+	entries, err := v.store.Day(now)
+	if err != nil {
+		log.Printf("notification wording: %v", err)
+	}
+	return domain.Values(now, set, entries, slot)
+}
+
 // sendPrompt asks about one slot. id is the slot's start time, or testSlot.
-func (v *Vigil) sendPrompt(set domain.Settings, slot domain.Slot, pending int, id string) error {
+func (v *Vigil) sendPrompt(set domain.Settings, slot domain.Slot, id string) error {
+	values := v.values(set, slot)
 	return v.notifier.SendNotificationWithActions(notifications.NotificationOptions{
 		ID:         "slot-" + id,
-		Title:      domain.Render(set.NotifyTitle, slot, pending),
-		Body:       domain.Render(set.NotifyBody, slot, pending),
+		Title:      domain.Render(set.NotifyTitle, values),
+		Body:       domain.Render(set.NotifyBody, values),
 		CategoryID: slotCategory,
 		Data:       map[string]any{"slot": id},
 		Sound:      sound(set),
