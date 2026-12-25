@@ -30,7 +30,8 @@ function useSync() {
   return { sync, setSync, run, error: message || sync?.error };
 }
 
-function Avatar({ email, className = "size-8" }: { email?: string; className?: string }) {
+function Avatar({ email, picture, className = "size-8" }: { email?: string; picture?: string; className?: string }) {
+  if (email && picture) return <img src={picture} alt="" className={`shrink-0 rounded-full object-cover ${className}`} />;
   return (
     <span
       className={`flex shrink-0 items-center justify-center rounded-full font-semibold uppercase ${className} ${
@@ -53,7 +54,7 @@ export function SyncPanel() {
     <div className="space-y-3 text-sm">
       {sync.signedIn ? (
         <div className="flex items-center gap-3">
-          <Avatar email={sync.email} className="size-10 text-base" />
+          <Avatar email={sync.email} picture={sync.picture} className="size-10 text-base" />
           <div className="min-w-0">
             <p className="truncate font-medium">{sync.email}</p>
             <p className="text-muted-foreground text-xs">
@@ -115,7 +116,7 @@ export function AccountMenu() {
         title={label}
         className="focus-visible:ring-ring cursor-pointer rounded-full outline-none focus-visible:ring-2"
       >
-        <Avatar email={sync?.signedIn ? sync.email : undefined} />
+        <Avatar email={sync?.signedIn ? sync.email : undefined} picture={sync?.picture} />
       </PopoverTrigger>
       <PopoverContent data-own-keys align="end" className="w-80 p-4">
         <SyncPanel />

@@ -14,7 +14,7 @@ export const privacy = () =>
   pageHTML(
     200,
     "Vigil privacy",
-    `<p><b>What is collected.</b> When you sign in: your email address and name from Google, and the name of your computer.
+    `<p><b>What is collected.</b> When you sign in: your email address, name and the address of your profile picture from Google, and the name of your computer.
      When you sync: the text, answers and times of your entries, and your Vigil settings. Nothing else, no analytics and no advertising.</p>
      <p><b>Who sees it.</b> Vigil shows your entries only to you. The person who runs this server controls its database
      and is technically able to read what is stored there. Data is stored with Cloudflare. It is not sold or shared.</p>

@@ -22,6 +22,7 @@ func (plain) Open(b []byte) ([]byte, error) { return b, nil }
 // server is a tiny stand-in for the Worker: newest edit per slot wins.
 type server struct {
 	email    string
+	picture  string
 	rows     map[int64]domain.Entry
 	signedIn bool
 	settings *settingsDoc
@@ -33,7 +34,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"signIn": []string{"google"}})
 	case "/auth/token":
 		s.signedIn = true
-		json.NewEncoder(w).Encode(map[string]string{"token": "t", "email": s.email})
+		json.NewEncoder(w).Encode(map[string]string{"token": "t", "email": s.email, "picture": s.picture})
 	case "/v1/members":
 		if s.email != "a@example.com" {
 			w.WriteHeader(http.StatusForbidden)

@@ -23,7 +23,7 @@ in the `entry_history` table.
    ```
 
    Under **Audience**, publish the app, so that invited people need not also be
-   listed as test users. Vigil asks only for name and email, which needs no review
+   listed as test users. Vigil asks only for name, email and profile picture, which needs no review
    by Google. The server's `/` and `/privacy` pages serve as its home page and
    privacy policy.
 

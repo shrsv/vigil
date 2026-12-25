@@ -1,7 +1,8 @@
 import type { Env } from "../http.ts";
 
-/** Who a provider says is signing in. The email must be verified. */
-export type Identity = { subject: string; email: string; name: string };
+/** Who a provider says is signing in. The email must be verified. The picture
+ *  is an address, or "" if there is none. */
+export type Identity = { subject: string; email: string; name: string; picture: string };
 
 /** A way of signing in. Add one here and the rest of the flow works unchanged. */
 export type Provider = {
@@ -52,7 +53,12 @@ const google: Provider = {
     if (!claims.sub || !claims.email || claims.email_verified !== true) {
       throw new Error("The Google account has no verified email address");
     }
-    return { subject: String(claims.sub), email: String(claims.email).toLowerCase(), name: String(claims.name ?? "") };
+    return {
+      subject: String(claims.sub),
+      email: String(claims.email).toLowerCase(),
+      name: String(claims.name ?? ""),
+      picture: typeof claims.picture === "string" && claims.picture.length <= 2000 ? claims.picture : "",
+    };
   },
 };
 

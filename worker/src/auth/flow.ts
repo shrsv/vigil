@@ -60,6 +60,7 @@ export async function callback(env: Env, url: URL, name: string) {
   const userId = await findOrCreateUser(env, name, identity);
   const oneTime = randomToken();
   await env.DB.batch([
+    env.DB.prepare("UPDATE users SET picture = ?2 WHERE id = ?1").bind(userId, identity.picture),
     env.DB.prepare("DELETE FROM login_codes WHERE expires_at < ?1").bind(Date.now()),
     env.DB.prepare("INSERT INTO login_codes (code_hash, user_id, challenge, expires_at) VALUES (?1, ?2, ?3, ?4)")
       .bind(await sha256(oneTime), userId, request.challenge, Date.now() + TEN_MINUTES),
@@ -99,8 +100,8 @@ export async function token(env: Env, req: Request) {
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, device, created_at, last_seen) VALUES (?1, ?2, ?3, ?4, ?4)")
     .bind(await sha256(session), row.user_id, String(body.device ?? "").slice(0, 100), Date.now())
     .run();
-  const user = await env.DB.prepare("SELECT email FROM users WHERE id = ?1").bind(row.user_id).first<{ email: string }>();
-  return json({ token: session, email: user!.email });
+  const user = await env.DB.prepare("SELECT email, picture FROM users WHERE id = ?1").bind(row.user_id).first<{ email: string; picture: string }>();
+  return json({ token: session, email: user!.email, picture: user!.picture });
 }
 
 const bearer = (req: Request) => req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];

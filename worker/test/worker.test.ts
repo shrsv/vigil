@@ -87,6 +87,17 @@ test("sign-in gives a working token and the code works once", async () => {
   assert.equal((await post(env, "/auth/token", body)).status, 400);
 });
 
+test("sign-in returns the current profile picture", async () => {
+  const env = setup();
+  const picture = async (claims: object) => {
+    const code = new URL((await signIn(env, "a@example.com", claims)).headers.get("location")!).searchParams.get("code");
+    return ((await (await post(env, "/auth/token", { code, verifier: VERIFIER })).json()) as { picture: string }).picture;
+  };
+  assert.equal(await picture({ picture: "https://lh3.googleusercontent.com/a/one" }), "https://lh3.googleusercontent.com/a/one");
+  assert.equal(await picture({ picture: "https://lh3.googleusercontent.com/a/two" }), "https://lh3.googleusercontent.com/a/two");
+  assert.equal(await picture({}), "");
+});
+
 test("refuses strangers, wrong verifiers, foreign redirects and bad identities", async () => {
   const env = setup();
   assert.equal((await signIn(env, "stranger@example.com")).status, 403);

@@ -40,7 +40,8 @@ type Secrets interface {
 type state struct {
 	Server   string `json:"server"`
 	Email    string `json:"email"`
-	Token    []byte `json:"token"` // sealed; empty when signed out
+	Picture  string `json:"picture"` // a data: address, or ""
+	Token    []byte `json:"token"`   // sealed; empty when signed out
 	Cursor   string `json:"cursor"`
 	LastSync int64  `json:"lastSync"` // unix seconds
 	// Owner is the account this computer's entries were synced to.
@@ -63,6 +64,7 @@ type settingsDoc struct {
 type Status struct {
 	Server    string `json:"server"`
 	Email     string `json:"email"`
+	Picture   string `json:"picture"` // a data: address, or ""
 	SignedIn  bool   `json:"signedIn"`
 	SigningIn bool   `json:"signingIn"`
 	LastSync  int64  `json:"lastSync"`
@@ -105,7 +107,7 @@ func (c *Client) Status() (Status, error) {
 	c.view.Lock()
 	defer c.view.Unlock()
 	return Status{
-		Server: s.Server, Email: s.Email, SignedIn: len(s.Token) > 0, SigningIn: c.signingIn,
+		Server: s.Server, Email: s.Email, Picture: s.Picture, SignedIn: len(s.Token) > 0, SigningIn: c.signingIn,
 		LastSync: s.LastSync, Error: c.lastError,
 	}, err
 }
@@ -195,13 +197,15 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 		return errors.New("sign-in was not completed in the browser")
 	}
 	var session struct {
-		Token string `json:"token"`
-		Email string `json:"email"`
+		Token   string `json:"token"`
+		Email   string `json:"email"`
+		Picture string `json:"picture"` // older servers send none
 	}
 	body := map[string]string{"code": code, "verifier": verifier, "device": c.Device}
 	if err := c.call(ctx, http.MethodPost, server+"/auth/token", "", body, &session); err != nil {
 		return err
 	}
+	picture := c.picture(ctx, session.Picture)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -220,6 +224,7 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 		return err
 	}
 	s.Server, s.Email, s.Owner, s.Token, s.Cursor = server, session.Email, session.Email, sealed, ""
+	s.Picture = picture
 	s.SettingsSent = adoptSettings
 	return c.Store.Put(stateKey, s)
 }
@@ -331,7 +336,7 @@ func (c *Client) signOut(ctx context.Context) error {
 		// Best effort: signing out must work offline.
 		_ = c.call(ctx, http.MethodPost, s.Server+"/auth/logout", string(token), struct{}{}, nil)
 	}
-	s.Token, s.Email, s.Cursor, s.LastSync = nil, "", "", 0
+	s.Token, s.Email, s.Picture, s.Cursor, s.LastSync = nil, "", "", "", 0
 	c.setError(nil)
 	return c.Store.Put(stateKey, s)
 }
@@ -373,7 +378,7 @@ func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
 		}
 		err = c.call(ctx, http.MethodPost, s.Server+"/v1/sync", string(token), body, &res)
 		if errors.Is(err, ErrSignedOut) {
-			s.Token, s.Email = nil, ""
+			s.Token, s.Email, s.Picture = nil, "", ""
 			return changed, errors.Join(ErrSignedOut, c.Store.Put(stateKey, s))
 		}
 		if err != nil {
