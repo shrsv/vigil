@@ -6,13 +6,13 @@ in the `entry_history` table.
 
 ## Once
 
-1. Install the [`cf` CLI](https://developers.cloudflare.com/cf/) and run `cf auth login`.
+1. Use Node 24 or later. Log in to Cloudflare: `cd worker && npm ci && npx cf auth login`.
 2. Register a `workers.dev` subdomain in the Cloudflare dashboard (Workers & Pages),
    unless the account already has one.
 3. Create the database and deploy:
 
    ```bash
-   cd worker && npm ci && cf d1 create --name vigil && cd .. && make worker-deploy
+   cd worker && npx cf d1 create --name vigil && cd .. && make worker-deploy
    ```
 
 4. In the [Google Cloud console](https://console.cloud.google.com/auth/clients),

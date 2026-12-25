@@ -14,7 +14,9 @@ worker-test:
 # Applies new D1 migrations, then deploys. Migrations must stay compatible with
 # older apps, which keep syncing.
 worker-deploy: worker-test
-	cd worker && cf d1 migrations apply "$$(cf d1 list | node -pe 'JSON.parse(require("fs").readFileSync(0)).find(d => d.name === "vigil").uuid')"
+	cd worker && id="$$(npx cf d1 list | node -e 'let d = []; try { d = JSON.parse(require("fs").readFileSync(0)) } catch {} console.log((Array.isArray(d) && d.find((x) => x.name === "vigil")?.uuid) || "")')" && \
+	if [ -z "$$id" ]; then echo "error: no D1 database named vigil. Log in to the Cloudflare account that runs the server: cd worker && npx cf auth login" >&2; exit 1; fi && \
+	npx cf d1 migrations apply "$$id"
 	cd worker && npx cf deploy
 
 # See scripts/secrets.sh.
