@@ -7,7 +7,7 @@
 <p align="center"><b>Know where your day went, and how much of it you chose.</b></p>
 
 <p align="center">
-  <a href="https://github.com/shrsv/vigil/releases/latest"><b>Download for Windows and Linux</b></a>
+  <a href="https://github.com/shrsv/vigil/releases/latest"><b>Download for Windows, Linux and Android</b></a>
 </p>
 
 ---
