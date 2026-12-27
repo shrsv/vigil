@@ -101,6 +101,34 @@ On your phone, download `vigil-android-arm64.apk` from the
 Android asks you to allow installs from your browser first. Then allow
 notifications, and check **Settings, On-time prompts**.
 
+<img src="docs/images/android.png" width="640" alt="Vigil on Android: the day view, and a notification asking what you did, with Yes, Kind of and No buttons">
+
+## How sync works
+
+Sync is optional. Sign in with Google from the avatar at the top right, and your
+entries and settings are the same on every device.
+
+- **Your device comes first.** An entry is saved there before anything is sent, so
+  Vigil works offline and catches up when the connection is back.
+- **It is quick.** An entry is sent right after you make it, and a running Vigil
+  looks for changes every minute. It also syncs when you open it from the tray,
+  the shortcut or a notification.
+- **On a phone**, it syncs when you open or return to Vigil, at each prompt and
+  after you answer a notification. A slot you already filled on the computer does
+  not prompt again, as long as the phone can reach the server.
+- **You can see it.** The day view says when it last synced, how many entries are
+  still waiting, or that it failed. Press that label to sync now.
+- **Nothing is lost.** If two devices change the same slot, the later change wins.
+  The history icon on the slot shows the other version, and **Use** brings it
+  back.
+
+```
+computer  <-->  sync server (your entries, under your account)  <-->  phone
+```
+
+The built-in server is by invitation. You can also
+[run your own](docs/sync.md), a small Cloudflare Worker.
+
 ## Use it with your team
 
 Each person has their own account and their own entries. You never see each
@@ -182,13 +210,8 @@ install apps.
 Uninstall from Windows Settings. Your entries stay in `%APPDATA%\Vigil` until you
 delete that folder.
 
-**Can I sync between computers?**
-Yes. Sign in with Google from the avatar at the top right. The built-in server is
-by invitation; you can also [run your own](docs/sync.md), a small Cloudflare
-Worker. Vigil syncs right after each entry, every minute while it runs, and when you
-press **Sync now**. If two devices change the same slot, the later change wins,
-and the history icon on the slot shows the other. Your settings sync the
-same way, and a computer that signs in takes the ones on your account.
+**Can I sync between computers and phones?**
+Yes. See [How sync works](#how-sync-works).
 
 **What can the person who runs the server see?**
 The app shows each person only their own entries. Whoever controls the server's

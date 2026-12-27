@@ -44,8 +44,9 @@ sessions; their entries stay in the database in case they are invited again.
 
 ## When the app syncs
 
-Entries and settings sync once per slot length while signed in, at start, after sign-in and on **Sync
-now**. `POST /v1/erase` deletes the signed-in user's entries and their history.
+While signed in, entries and settings sync right after a change, every minute
+while the app runs, at start, after sign-in, when a window is opened and on
+**Sync now**. The phone also syncs at each prompt. `POST /v1/erase` deletes the signed-in user's entries and their history.
 
 ## Secrets
 
