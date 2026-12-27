@@ -197,6 +197,15 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
   useLayoutEffect(() => {
     if (cursor !== undefined) rows.current.get(cursor)?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
+  // The phone's keyboard resizes the page, which can push the row out of sight.
+  const cursorRef = useRef(cursor);
+  cursorRef.current = cursor;
+  useEffect(() => {
+    if (document.documentElement.dataset.platform !== "android") return;
+    const show = () => cursorRef.current !== undefined && rows.current.get(cursorRef.current)?.scrollIntoView({ block: "nearest" });
+    window.addEventListener("resize", show);
+    return () => window.removeEventListener("resize", show);
+  }, []);
   useEffect(() => {
     if (!center) return;
     const frame = requestAnimationFrame(() => {
@@ -453,16 +462,27 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
                 <div className="flex items-center gap-1">
                 <div className="min-w-0 flex-1">
                 {editing ? (
-                  <Input
-                    autoFocus
-                    value={edit.draft}
-                    aria-label={`What did you do from ${slot.label} to ${slot.end}?`}
-                    onChange={(e) => setEdit({ ...edit, draft: e.target.value })}
-                    onBlur={commit}
-                  />
+                  // Some phone keyboards submit a form rather than send Enter, and
+                  // without this they move on to another field.
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      commit();
+                    }}
+                  >
+                    <Input
+                      autoFocus
+                      enterKeyHint="done"
+                      className="android:h-11"
+                      value={edit.draft}
+                      aria-label={`What did you do from ${slot.label} to ${slot.end}?`}
+                      onChange={(e) => setEdit({ ...edit, draft: e.target.value })}
+                      onBlur={commit}
+                    />
+                  </form>
                 ) : (
                   <div
-                    className="cursor-text truncate py-1 text-sm"
+                    className="cursor-text truncate py-1 text-sm android:rounded-md android:border android:px-3 android:py-3"
                     title={slot.text}
                     onClick={(e) => {
                       if (e.shiftKey || e.ctrlKey || e.metaKey) return; // selecting
