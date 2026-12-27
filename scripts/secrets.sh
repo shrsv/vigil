@@ -23,6 +23,8 @@ ITEMS=(
   updater.key.pub:VIGIL_UPDATE_KEY_PUB
   google-oauth.json:GOOGLE_OAUTH_JSON
   admin-email:ADMIN_EMAIL
+  android.keystore.b64:VIGIL_ANDROID_KEYSTORE
+  android.password:VIGIL_ANDROID_PASSWORD
 )
 
 tmp=$(mktemp -d)

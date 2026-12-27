@@ -61,3 +61,23 @@ func (s *Scheduler) Step(now time.Time, set domain.Settings, entries []domain.En
 	}
 	return Action{Kind: Prompt, Slot: latest, Pending: len(pending)}
 }
+
+// Seen is the end of the last slot handled, for a caller that is restarted
+// between steps and has to keep it.
+func (s *Scheduler) Seen() time.Time { return s.seen }
+
+// Resume continues from a saved Seen.
+func Resume(seen time.Time) Scheduler { return Scheduler{seen: seen} }
+
+// NextEnd is when the next active slot after now ends.
+func NextEnd(now time.Time, set domain.Settings) (time.Time, bool) {
+	// Yesterday first: its last slot may end at today's midnight.
+	for day := -1; day <= 1; day++ {
+		for _, slot := range domain.DaySlots(now.AddDate(0, 0, day), set) {
+			if slot.End.After(now) {
+				return slot.End, true
+			}
+		}
+	}
+	return time.Time{}, false
+}

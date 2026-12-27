@@ -79,9 +79,12 @@ type Client struct {
 	HTTP          *http.Client
 
 	mu        sync.Mutex // one sync, sign-in or sign-out writes state at a time
-	view      sync.Mutex // guards the two fields below
+	view      sync.Mutex // guards the fields below
 	signingIn bool
 	lastError string
+	// The sign-in waiting for its link, see SignInByLink.
+	linked     chan error
+	cancelLink context.CancelFunc
 }
 
 func (c *Client) load() (state, error) {
@@ -144,16 +147,9 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 		c.setError(err)
 	}()
 
-	var health struct {
-		SignIn []string `json:"signIn"`
+	if err := c.checkServer(ctx, server); err != nil {
+		return err
 	}
-	if err := c.call(ctx, http.MethodGet, server+"/health", "", nil, &health); err != nil {
-		return fmt.Errorf("cannot reach the server: %w", err)
-	}
-	if len(health.SignIn) == 0 {
-		return errors.New("sign-in has not been set up on this server yet")
-	}
-
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -180,13 +176,8 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 		srv.Shutdown(done)
 	}()
 
-	challenge := sha256.Sum256([]byte(verifier))
-	start := server + "/auth/google/start?" + url.Values{
-		"redirect":  {"http://" + listener.Addr().String() + "/callback"},
-		"state":     {stateParam},
-		"challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])},
-	}.Encode()
-	if err := openBrowser(start); err != nil {
+	redirect := "http://" + listener.Addr().String() + "/callback"
+	if err := openBrowser(startURL(server, redirect, stateParam, verifier)); err != nil {
 		return fmt.Errorf("opening the browser: %w", err)
 	}
 
@@ -196,6 +187,33 @@ func (c *Client) SignIn(ctx context.Context, server string, openBrowser func(str
 	case <-ctx.Done():
 		return errors.New("sign-in was not completed in the browser")
 	}
+	return c.finishSignIn(ctx, server, code, verifier)
+}
+
+func (c *Client) checkServer(ctx context.Context, server string) error {
+	var health struct {
+		SignIn []string `json:"signIn"`
+	}
+	if err := c.call(ctx, http.MethodGet, server+"/health", "", nil, &health); err != nil {
+		return fmt.Errorf("cannot reach the server: %w", err)
+	}
+	if len(health.SignIn) == 0 {
+		return errors.New("sign-in has not been set up on this server yet")
+	}
+	return nil
+}
+
+func startURL(server, redirect, stateParam, verifier string) string {
+	challenge := sha256.Sum256([]byte(verifier))
+	return server + "/auth/google/start?" + url.Values{
+		"redirect":  {redirect},
+		"state":     {stateParam},
+		"challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])},
+	}.Encode()
+}
+
+// finishSignIn swaps the one-time code for a session and saves it.
+func (c *Client) finishSignIn(ctx context.Context, server, code, verifier string) error {
 	var session struct {
 		Token   string `json:"token"`
 		Email   string `json:"email"`

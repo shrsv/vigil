@@ -21,6 +21,8 @@ export default function App() {
 function Main() {
   const status = useStatus();
   const [tab, setTab] = useState("day");
+  const phone = status?.platform === "android";
+  const entry = usePhoneQuickEntry(phone);
 
   useEffect(() => Events.On("open:main", (e) => setTab([e.data].flat()[0] === "settings" ? "settings" : "day")), []);
   // The day board handles Esc itself; this covers the settings tab.
@@ -33,8 +35,15 @@ function Main() {
     return () => window.removeEventListener("keydown", esc, true);
   }, [tab]);
 
+  if (entry !== null) {
+    return (
+      <main className="flex h-dvh flex-col">
+        <DayBoard quick startAt={entry} />
+      </main>
+    );
+  }
   return (
-    <main className="mx-auto flex h-screen max-w-4xl flex-col">
+    <main className="mx-auto flex h-dvh max-w-4xl flex-col">
       {status?.updateReady && (
         <div className="bg-accent m-2 flex items-center justify-between rounded-lg p-3 text-sm">
           <span>Version {status.updateReady} is ready.</span>
@@ -60,4 +69,58 @@ function Main() {
       </Tabs>
     </main>
   );
+}
+
+/**
+ * A phone has one window, so Quick Entry is a view over it: the slot to show it
+ * on, or null. Going back closes it.
+ */
+function usePhoneQuickEntry(phone: boolean) {
+  const [entry, setEntry] = useState<number | null>(null);
+  useEffect(() => {
+    document.documentElement.dataset.platform = phone ? "android" : "";
+    if (!phone) return;
+    // The system bars around the page take its theme.
+    const root = document.documentElement;
+    const bars = () => Vigil.SetBars(root.classList.contains("dark"));
+    bars();
+    const themed = new MutationObserver(bars);
+    themed.observe(root, { attributeFilter: ["class"] });
+    // Quick Entry is for typing, so the keyboard comes with its first field.
+    // Watched for rather than listened to: a page that the phone has not yet
+    // given focus reports none, as when a notification is starting the app.
+    let watch = 0;
+    const openKeyboard = () => {
+      let tries = 0;
+      clearInterval(watch);
+      watch = window.setInterval(() => {
+        const typing = document.activeElement?.matches("input, textarea");
+        if (typing) Vigil.ShowKeyboard();
+        if (typing || ++tries > 50) clearInterval(watch);
+      }, 100);
+    };
+    const show = (start: number) => {
+      openKeyboard();
+      if (history.state !== "quick") history.pushState("quick", "");
+      setEntry((open) => open ?? start);
+    };
+    // A tap on a notification may have started the app.
+    Vigil.PendingOpen().then((start) => start >= 0 && show(start));
+    const closed = () => {
+      clearInterval(watch);
+      setEntry(null);
+    };
+    window.addEventListener("popstate", closed);
+    const offs = [
+      Events.On("open:quick", (e) => show(Number([e.data].flat()[0]) || 0)),
+      Events.On("close:quick", () => history.state === "quick" && history.back()),
+    ];
+    return () => {
+      themed.disconnect();
+      clearInterval(watch);
+      window.removeEventListener("popstate", closed);
+      offs.forEach((off) => off());
+    };
+  }, [phone]);
+  return entry;
 }

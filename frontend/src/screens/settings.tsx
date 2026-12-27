@@ -9,6 +9,7 @@ import { Vigil, type Status } from "@/lib/vigil";
 import { loadTheme, showTheme } from "@/lib/theme";
 import { SyncPanel } from "@/components/account";
 import { Data } from "@/screens/data";
+import { Phone } from "@/screens/phone";
 import { Team } from "@/screens/team";
 import { NotificationWording } from "@/screens/notification-wording";
 import type { Settings as Values, TraySettings } from "../../bindings/github.com/shrsv/vigil/internal/domain";
@@ -55,6 +56,8 @@ export function Settings({ status }: { status: Status | null }) {
   const [message, setMessage] = useState("");
 
   const linux = status?.platform === "linux";
+  // A phone has no tray, shortcut or start at login, and not yet the rest.
+  const phone = status?.platform === "android";
 
   useEffect(() => {
     const load = () => Vigil.Settings().then(setValues).catch((e) => setMessage(String(e)));
@@ -108,7 +111,7 @@ export function Settings({ status }: { status: Status | null }) {
         <SyncPanel />
       </Section>
 
-      <Team />
+      {phone ? <Phone /> : <Team />}
 
       <Section title="Schedule">
         <Field label="Slot length">
@@ -125,7 +128,7 @@ export function Settings({ status }: { status: Status | null }) {
         </Field>
       </Section>
 
-      <Section title="Tray icon">
+      {!phone && <Section title="Tray icon">
         <Field label="Animation">
           <Pick items={ANIMATIONS} value={values.tray.animation} onChange={(v) => setTray({ animation: v })} />
         </Field>
@@ -149,7 +152,7 @@ export function Settings({ status }: { status: Status | null }) {
         <Button type="button" variant="outline" onClick={() => run(Vigil.TestTray(values), linux ? "Watch the tray icon." : "Watch the tray icon (it may be under the ^ arrow).")}>
           Test tray icon
         </Button>
-      </Section>
+      </Section>}
 
       <Section title="Notifications">
         <Field label="Show notifications">
@@ -158,18 +161,18 @@ export function Settings({ status }: { status: Status | null }) {
         <Field label="Sound">
           <Switch checked={values.sound} onCheckedChange={(v: boolean) => set({ sound: v })} />
         </Field>
-        {!linux && (
+        {!linux && !phone && (
           <Field label="Reply box hint">
             <Input value={values.replyPlaceholder} onChange={(e) => set({ replyPlaceholder: e.target.value })} />
           </Field>
         )}
-        <NotificationWording values={values} set={set} />
+        {!phone && <NotificationWording values={values} set={set} />}
         <Button type="button" variant="outline" onClick={() => run(Vigil.TestNotification(values), "Sample sent. Its buttons record nothing.")}>
           Test notification
         </Button>
       </Section>
 
-      <Section title="General">
+      {!phone && <Section title="General">
         <Field label="Quick Entry shortcut" hint={shortcutHint(linux, status?.hotkeyFailed)}>
           <Pick items={SHORTCUTS} value={values.hotkey} onChange={(v) => set({ hotkey: v })} />
         </Field>
@@ -192,9 +195,9 @@ export function Settings({ status }: { status: Status | null }) {
         >
           Check for updates
         </Button>
-      </Section>
+      </Section>}
 
-      <Data />
+      {!phone && <Data />}
 
       <div className="bg-background sticky bottom-0 flex items-center gap-3 border-t py-3">
         <Button type="submit">Save</Button>

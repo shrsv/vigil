@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Records what you did in every slot of the day, and whether you used it
-consciously. Windows first, with a Linux AppImage; Android later.
+consciously. Windows first, with a Linux AppImage and an Android app (see `docs/android.md`).
 
 ## Layout
 
@@ -12,6 +12,7 @@ consciously. Windows first, with a Linux AppImage; Android later.
   OS-specific code goes in `internal/platform/` only. The UI calls Go services, never OS features.
 - `frontend/`: React, Tailwind v4, shadcn/ui.
 - `worker/`: Cloudflare Worker and D1 (sign-in and sync). Use the `cf` CLI, not wrangler.
+- `*_android.go`, `bridge_android.*`, `phone.go`, `internal/mobile/`, `build/android/`: the phone app.
 - `assets/brand/`: logo sources. `scripts/render-brand.js` makes the PNGs.
 
 ## Architecture
@@ -37,6 +38,21 @@ consciously. Windows first, with a Linux AppImage; Android later.
 - **Compatibility.** Older apps keep syncing, so D1 migrations and the `/v1` API must stay
   compatible with them. To change a settings default, extend `Settings.Upgrade`. If you add a
   setting, set it in `DefaultSettings`, because old saved copies do not have it.
+
+## Android
+
+- A phone cannot keep a timer running. Alarms, notification buttons and restarts each become
+  one `mobile.Core.Handle` event, which returns a Plan that Java carries out. Decide in Go;
+  keep Java a thin shell.
+- `android` also matches the `linux` build tag: Linux-only files need `!android`.
+- Back ends the screen but not the process, and Wails then calls `main` again. `alreadyRunning`
+  stops the second run; without it the app exits.
+- A page without window focus gets no focus events, and cannot open the keyboard itself.
+- `make apk` builds the signed release (and copies it to Windows Downloads); `make apk-emulator`
+  builds the test one. The emulator build uses a patched Go (see `scripts/release/android.sh`):
+  never ship it. x86_64 builds do not start, because of SQLite's system calls.
+- Test on the Windows emulator (AVD `vigil`, `-no-window`), driven with Windows `adb.exe`.
+  `dumpsys deviceidle force-idle` checks prompts in Doze. It is slow: allow 30 s for a start.
 
 ## Commands
 

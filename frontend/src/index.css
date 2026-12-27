@@ -4,6 +4,8 @@
 @import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
+/* The phone app; see App.tsx. */
+@custom-variant android (&:where([data-platform=android] *));
 
 @theme inline {
     --font-heading: var(--font-sans);

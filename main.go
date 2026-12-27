@@ -8,16 +8,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
-	"github.com/shrsv/vigil/internal/cloud"
 	"github.com/shrsv/vigil/internal/platform"
 	"github.com/shrsv/vigil/internal/store"
 )
@@ -34,6 +30,11 @@ var updatePublicKey []byte
 var version = strings.TrimSpace(versionFile)
 
 func main() {
+	// A phone calls main again for a new screen; see app_android.go.
+	if alreadyRunning() {
+		return
+	}
+
 	// A process started to apply an update does that and exits here.
 	updater.HandleHelperMode()
 
@@ -46,67 +47,24 @@ func main() {
 		return
 	}
 
-	db, err := openStore()
+	db, client, err := openCore()
 	if err != nil {
 		log.Fatalf("opening database: %v", err)
 	}
 	defer db.Close()
 
-	notifier := notifications.New()
-	host, _ := os.Hostname()
-	vigil := &Vigil{
-		store: db, notifier: notifier, syncSoon: make(chan struct{}, 1),
-		cloud: &cloud.Client{Store: db, Secrets: platform.Secrets{}, DefaultServer: defaultServer, Device: host},
-	}
-	hidden := vigil.relaunchedByUpdate() || slices.Contains(os.Args[1:], "--hidden")
-
-	app := application.New(application.Options{
+	vigil := &Vigil{store: db, cloud: client, syncSoon: make(chan struct{}, 1)}
+	options := application.Options{
 		Name:        "Vigil",
 		Description: "Record what you did, every slot of the day",
 		Logger:      slog.New(slog.NewTextHandler(log.Writer(), nil)),
-		Services: []application.Service{
-			application.NewService(notifier),
-			application.NewService(vigil),
-		},
-		Assets:  application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
-		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
-		Linux:   application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
-		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "com.hexmos.vigil",
-			// "vigil --quick" lets a desktop keyboard shortcut open Quick Entry.
-			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				if slices.Contains(data.Args, "--quick") {
-					vigil.showQuick()
-					return
-				}
-				vigil.showMain()
-			},
-		},
-	})
-	vigil.app = app
-
-	vigil.main = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "main", Title: "Vigil",
-		Width: 960, Height: 760, MinWidth: 420, MinHeight: 480,
-		Hidden: hidden,
-		URL:    "/",
-	})
-	vigil.quick = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "quick", Title: "Vigil Quick Entry",
-		Width: 820, Height: 560,
-		Frameless: true, AlwaysOnTop: true, Hidden: true,
-		URL: "/?view=quick",
-	})
-	// Closing a window keeps the app alive in the tray.
-	for _, w := range []*application.WebviewWindow{vigil.main, vigil.quick} {
-		w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-			e.Cancel()
-			w.Hide()
-		})
-		if runtime.GOOS == "linux" {
-			passUndoKeys(w)
-		}
+		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 	}
+	hidden := vigil.platformOptions(&options)
+	options.Services = append(options.Services, application.NewService(vigil))
+	app := application.New(options)
+	vigil.app = app
+	vigil.newWindows(hidden)
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		vigil.start(updatePublicKey)
@@ -114,20 +72,6 @@ func main() {
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
-	}
-}
-
-// passUndoKeys gives the page the undo keys, which Wails keeps for itself on
-// Linux. When the page does not use one, the text box being typed in gets it.
-func passUndoKeys(w *application.WebviewWindow) {
-	for key, press := range map[string]struct{ shift, command string }{
-		"Ctrl+Z":       {"false", "undo"},
-		"Ctrl+Shift+Z": {"true", "redo"},
-	} {
-		js := `if ((document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown",
-			{key: "z", code: "KeyZ", ctrlKey: true, shiftKey: ` + press.shift + `, bubbles: true, cancelable: true})))
-			document.execCommand("` + press.command + `")`
-		w.RegisterKeyBinding(key, func(application.Window) { w.ExecJS(js) })
 	}
 }
 

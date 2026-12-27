@@ -32,6 +32,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
@@ -98,6 +99,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        VigilBars.fit(this);
+        handleBack();
 
         String devURL = WailsBridge.devServerURL(this);
         if (devURL != null) devServer = Uri.parse(devURL);
@@ -111,6 +114,26 @@ public class MainActivity extends AppCompatActivity {
 
         // Load the application
         loadApplication();
+
+        if (savedInstanceState == null) openLink(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openLink(intent);
+    }
+
+    /** A tapped notification (vigil://slot/...) or a finished sign-in (vigil://auth). */
+    private void openLink(Intent intent) {
+        Uri link = intent == null ? null : intent.getData();
+        if (link == null || !"vigil".equals(link.getScheme())) return;
+        if ("slot".equals(link.getHost())) {
+            VigilNative.send("open", link.getLastPathSegment());
+        } else if ("auth".equals(link.getHost())) {
+            VigilNative.send("link", link.toString());
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -954,12 +977,24 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+    /**
+     * Back closes Quick Entry, and otherwise leaves the app. The page is asked,
+     * because the web view's own history skips entries that no tap created, as
+     * when a notification opens Quick Entry.
+     */
+    private void handleBack() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                OnBackPressedCallback callback = this;
+                webView.evaluateJavascript(
+                        "history.state === 'quick' && (history.back(), true)", closed -> {
+                            if ("true".equals(closed)) return;
+                            callback.setEnabled(false);
+                            getOnBackPressedDispatcher().onBackPressed();
+                            callback.setEnabled(true);
+                        });
+            }
+        });
     }
 }

@@ -9,7 +9,9 @@ import { DayNav } from "@/components/day-nav";
 import { CHOICES, toDate, toISO, useDay, Vigil, type DayView, type SlotView } from "@/lib/vigil";
 import { useHistory } from "@/lib/history";
 
-const COLUMNS = "grid grid-cols-[4.5rem_minmax(0,1fr)_11.5rem] items-center gap-x-3 px-3";
+// On a phone the answers go under the text.
+const COLUMNS =
+  "grid grid-cols-[4.5rem_minmax(0,1fr)_11.5rem] items-center gap-x-3 px-3 android:grid-cols-[3.25rem_minmax(0,1fr)] android:gap-y-1";
 
 const KEYS: [string, string][] = [
   ["j / k, ↓ / ↑", "Next / previous slot"],
@@ -48,7 +50,7 @@ function homeSlot(day: DayView): number | undefined {
 
 type Edit = { start: number; original: string; draft: string };
 
-export function DayBoard({ quick }: { quick: boolean }) {
+export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number }) {
   const [date, setDate] = useState(""); // "" follows today
   const { day, error, save: store } = useDay(date);
   const { edit: save, travel, canUndo, canRedo } = useHistory(day, store);
@@ -203,6 +205,10 @@ export function DayBoard({ quick }: { quick: boolean }) {
   };
   const openRef = useRef(open);
   openRef.current = open;
+  // The slot asked for before this board existed.
+  useEffect(() => {
+    if (startAt) openRef.current(startAt);
+  }, []);
   useEffect(
     () =>
       Events.On(quick ? "open:quick" : "open:main", (e) => {
@@ -364,7 +370,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
           <img src="/logo.svg" alt="" className="size-6" />
           <span className="mr-auto text-sm font-semibold">Vigil</span>
           <div className="flex items-center [--wails-draggable:no-drag]">
-            <Button size="sm" variant="ghost" title="Open the full window (o)" onClick={() => Vigil.OpenMain("day")}>
+            <Button size="sm" variant="ghost" className="android:hidden" title="Open the full window (o)" onClick={() => Vigil.OpenMain("day")}>
               <AppWindow />
               Open Vigil
             </Button>
@@ -392,7 +398,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
         <div role="row" className={`${COLUMNS} bg-muted sticky top-0 z-10 border-b py-2 text-xs font-semibold tracking-wide uppercase`}>
           <span role="columnheader">Time</span>
           <span role="columnheader">What did you do?</span>
-          <span role="columnheader">Consciously used?</span>
+          <span role="columnheader" className="android:hidden">Consciously used?</span>
         </div>
         {slots.map((slot) => {
           const here = slot.start === cursor;
@@ -456,12 +462,15 @@ export function DayBoard({ quick }: { quick: boolean }) {
                     }}
                   >
                     {slot.text || (
-                      <span className="text-muted-foreground">{here ? "Press Enter to write" : slot.pending ? "—" : ""}</span>
+                      <span className="text-muted-foreground">
+                        <span className="android:hidden">{here ? "Press Enter to write" : slot.pending ? "—" : ""}</span>
+                        <span className="hidden android:inline">Tap to write</span>
+                      </span>
                     )}
                   </div>
                 )}
               </div>
-              <div role="gridcell" className="flex">
+              <div role="gridcell" className="flex android:col-start-2 android:pb-1">
                 {CHOICES.map((c, i) => (
                   <Button
                     key={c.value}
@@ -471,7 +480,7 @@ export function DayBoard({ quick }: { quick: boolean }) {
                     tabIndex={-1}
                     title={`${i + 1}`}
                     aria-pressed={slot.conscious === c.value}
-                    className={`rounded-none first:rounded-l-md last:rounded-r-md ${c.on}`}
+                    className={`rounded-none first:rounded-l-md last:rounded-r-md android:h-9 android:flex-1 ${c.on}`}
                     onMouseDown={(e) => e.preventDefault()} // keep the text box focused
                     onClick={() => save([slot.start], { conscious: slot.conscious === c.value ? "" : c.value })}
                   >
@@ -486,8 +495,10 @@ export function DayBoard({ quick }: { quick: boolean }) {
       </div>
 
       <div className="flex items-center gap-2 px-3 py-1.5">
-        <p className="text-muted-foreground mr-auto min-w-0 truncate text-xs" role="status">
-          {notice ||
+        <p className="text-muted-foreground mr-auto min-w-0 truncate text-xs android:[&:not(:has(b))]:invisible" role="status">
+          {notice ? (
+            <b className="font-normal">{notice}</b>
+          ) :
             (edit
               ? "Enter save · Tab save and write next · Alt+1/2/3 answer"
               : visual
@@ -502,16 +513,16 @@ export function DayBoard({ quick }: { quick: boolean }) {
         <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo (Ctrl+R or Ctrl+Y)" disabled={!canRedo} onClick={() => goBack(false)}>
           <Redo2 />
         </Button>
-        <Button size="sm" variant="ghost" onClick={everything ? clearSelection : selectAll}>
+        <Button size="sm" variant="ghost" className="android:hidden" onClick={everything ? clearSelection : selectAll}>
           {everything ? "Clear" : "Select all"}
         </Button>
-        <CopyMenu
+        <span className="contents android:hidden"><CopyMenu
           date={day.date}
           slots={slots.filter((s) => selection.includes(s.start))}
           open={copying}
           onOpenChange={setCopying}
           onDone={setNotice}
-        />
+        /></span>
       </div>
 
       {help && (

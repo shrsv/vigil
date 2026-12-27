@@ -1,4 +1,4 @@
-.PHONY: setup test build-windows installer appimage worker-test worker-deploy secrets-push secrets-pull secrets-apply secrets-status bump-patch bump-minor bump-major tag-release version
+.PHONY: setup test build-windows installer appimage apk apk-emulator worker-test worker-deploy secrets-push secrets-pull secrets-apply secrets-status bump-patch bump-minor bump-major tag-release version
 
 export PATH := $(PATH):$(shell go env GOPATH)/bin
 
@@ -40,6 +40,15 @@ installer:
 # The Linux AppImage in dist-linux/. Needs Docker.
 appimage:
 	./scripts/release/linux-docker.sh
+
+# The signed APK in dist/, copied to the Windows Downloads folder under WSL.
+apk:
+	./scripts/release/android.sh
+	@d=$$(ls -d /mnt/c/Users/$$(cmd.exe /c 'echo %USERNAME%' 2>/dev/null | tr -d '\r')/Downloads 2>/dev/null) && \
+		cp dist/vigil-android-arm64.apk "$$d/" && echo "copied to $$d" || true
+
+apk-emulator:
+	./scripts/release/android.sh emulator
 
 version:
 	@cat VERSION

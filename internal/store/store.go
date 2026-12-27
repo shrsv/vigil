@@ -62,6 +62,24 @@ func (s *Store) Patch(slotStart int64, durationMin int, text, conscious *string)
 	return err
 }
 
+// PatchSlot records the slot that starts at start. An existing longer entry may
+// cover it, and then that one is edited.
+func (s *Store) PatchSlot(start int64, text, conscious *string) error {
+	set, err := s.Settings()
+	if err != nil {
+		return err
+	}
+	entries, err := s.Day(time.Unix(start, 0))
+	if err != nil {
+		return err
+	}
+	duration := set.SlotMinutes
+	if e, ok := domain.Covering(entries, time.Unix(start, 0)); ok {
+		start, duration = e.SlotStart, e.DurationMin
+	}
+	return s.Patch(start, duration, text, conscious)
+}
+
 // Range returns entries with from <= slot_start < to.
 func (s *Store) Range(from, to time.Time) ([]domain.Entry, error) {
 	rows, err := s.db.Query(`

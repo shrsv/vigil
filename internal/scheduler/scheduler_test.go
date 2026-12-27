@@ -71,3 +71,20 @@ func TestPromptsForTheSlotEndingAtMidnight(t *testing.T) {
 		t.Fatalf("got %+v", a)
 	}
 }
+
+func TestNextEnd(t *testing.T) {
+	set := domain.DefaultSettings()
+	set.DayEndMin = 24 * 60
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.Local)
+	for now, want := range map[time.Duration]time.Duration{
+		8 * time.Hour:                 9*time.Hour + 15*time.Minute, // before the day starts
+		9*time.Hour + 15*time.Minute:  9*time.Hour + 30*time.Minute, // exactly at an end
+		23*time.Hour + 50*time.Minute: 24 * time.Hour,               // the midnight slot
+		24*time.Hour + 1*time.Minute:  33*time.Hour + 15*time.Minute,
+	} {
+		got, ok := NextEnd(day.Add(now), set)
+		if !ok || !got.Equal(day.Add(want)) {
+			t.Errorf("NextEnd(%v) = %v, want %v", now, got, day.Add(want))
+		}
+	}
+}

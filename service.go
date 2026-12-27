@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/shrsv/vigil/internal/cloud"
 	"github.com/shrsv/vigil/internal/domain"
@@ -24,7 +23,7 @@ import (
 type Vigil struct {
 	app         *application.App
 	store       *store.Store
-	notifier    *notifications.NotificationService
+	notifier    notifierService
 	main, quick *application.WebviewWindow
 	tray        *tray
 	cloud       *cloud.Client
@@ -190,20 +189,7 @@ func (v *Vigil) Fill(starts []int64, text, conscious string) error {
 }
 
 func (v *Vigil) patch(start int64, text, conscious *string) error {
-	set, err := v.store.Settings()
-	if err != nil {
-		return err
-	}
-	// An existing longer entry may cover this slot; edit that one.
-	entries, err := v.store.Day(time.Unix(start, 0))
-	if err != nil {
-		return err
-	}
-	duration := set.SlotMinutes
-	if e, ok := domain.Covering(entries, time.Unix(start, 0)); ok {
-		start, duration = e.SlotStart, e.DurationMin
-	}
-	if err := v.store.Patch(start, duration, text, conscious); err != nil {
+	if err := v.store.PatchSlot(start, text, conscious); err != nil {
 		return err
 	}
 	v.changed()
@@ -278,15 +264,6 @@ func (v *Vigil) refreshAutostart() {
 	}
 }
 
-// HideWindow hides the quick entry window, or the main window.
-func (v *Vigil) HideWindow(quick bool) {
-	if quick {
-		v.quick.Hide()
-		return
-	}
-	v.main.Hide()
-}
-
 // TestTray previews the tray animation of unsaved settings.
 func (v *Vigil) TestTray(set domain.Settings) error {
 	if err := set.Validate(); err != nil {
@@ -337,45 +314,9 @@ func (v *Vigil) Preview(set domain.Settings) (Preview, error) {
 	}, nil
 }
 
-func (v *Vigil) showQuick() { v.showQuickAt(0) }
-
-// showQuickAt opens Quick Entry ready to write in the slot that starts at
-// start, or on the current slot if start is 0.
-func (v *Vigil) showQuickAt(start int64) {
-	v.quick.Show()
-	v.quick.Center()
-	v.focus(v.quick)
-	v.app.Event.Emit("open:quick", start)
-}
-
-func (v *Vigil) showMain() { v.openMain("day") }
-
-// OpenMain leaves Quick Entry for the main window, on the "day" or "settings"
-// tab.
-func (v *Vigil) OpenMain(tab string) {
-	v.quick.Hide()
-	v.openMain(tab)
-}
-
-func (v *Vigil) openMain(tab string) {
-	v.main.Show()
-	v.main.Restore()
-	v.focus(v.main)
-	v.app.Event.Emit("open:main", tab)
-}
-
-func (v *Vigil) focus(w *application.WebviewWindow) {
-	application.InvokeSync(func() {
-		if !platform.ForceForeground(w.NativeWindow()) {
-			log.Printf("window %q did not get keyboard focus", w.Name())
-		}
-	})
-	w.Focus() // moves focus into the web view
-	v.acknowledge()
-}
-
 // changed tells the windows and the tray that entries or settings moved.
 func (v *Vigil) changed() {
 	v.app.Event.Emit("changed")
 	v.refreshTray()
+	v.platformChanged()
 }

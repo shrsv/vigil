@@ -2,20 +2,26 @@ plugins {
     id 'com.android.application'
 }
 
+// The one version number of Vigil; "1.2.3" becomes code 10203.
+def vigilVersion = rootProject.file('../../VERSION').text.trim()
+def (major, minor, patch) = vigilVersion.tokenize('-')[0].tokenize('.')*.toInteger()
+
 android {
     namespace = 'com.wails.app'
     compileSdk = 36
+    ndkVersion = "29.0.14206865"
 
     buildFeatures {
         buildConfig = true
     }
 
     defaultConfig {
-        applicationId = "com.wails.app"
-        minSdk = 21
+        // The namespace stays com.wails.app: the Go library's JNI names use it.
+        applicationId = "com.cachedthoughts.vigil"
+        minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = major * 10000 + minor * 100 + patch
+        versionName = vigilVersion
 
         // Configure supported ABIs
         ndk {
@@ -27,9 +33,8 @@ android {
     def hasKeystore = keystoreFile != null && !keystoreFile.trim().isEmpty()
 
     signingConfigs {
-        // A real keystore can be provided via environment variables; without
-        // one, release builds are signed with the debug keystore so they can
-        // be installed for testing (not suitable for Play Store uploads).
+        // Releases are signed with Vigil's own key: an installed app can only
+        // be updated by one signed with the same key.
         release {
             if (hasKeystore) {
                 storeFile = file(keystoreFile)
@@ -44,7 +49,7 @@ android {
         release {
             minifyEnabled = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig = hasKeystore ? signingConfigs.release : signingConfigs.debug
+            signingConfig = hasKeystore ? signingConfigs.release : null
         }
         debug {
             debuggable = true

@@ -66,7 +66,7 @@ func (v *Vigil) SyncNow() error {
 func (v *Vigil) SignIn(server string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	err := v.cloud.SignIn(ctx, server, v.app.Browser.OpenURL)
+	err := v.signIn(ctx, server)
 	v.app.Event.Emit("sync")
 	if err != nil {
 		return err
