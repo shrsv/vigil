@@ -64,6 +64,7 @@ func main() {
 	options.Services = append(options.Services, application.NewService(vigil))
 	app := application.New(options)
 	vigil.app = app
+	client.OnChange(func() { app.Event.Emit("sync") })
 	vigil.newWindows(hidden)
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {

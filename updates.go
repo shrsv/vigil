@@ -21,16 +21,16 @@ const (
 // made to run local changes, which the next release would replace.
 var selfUpdate = "on"
 
-// autoUpdate downloads new releases and installs them when no window is open,
-// so updating never interrupts typing. Pre-release builds follow the beta
-// manifest.
+// autoUpdate downloads new releases and, on the desktop, installs them when no
+// window is open, so updating never interrupts typing. Pre-release builds follow
+// the beta manifest.
 func (v *Vigil) autoUpdate(publicKey []byte) {
 	if selfUpdate == "off" {
 		return
 	}
-	url := releases + "/latest/download/manifest.json"
+	url := releases + "/latest/download/" + updateManifest
 	if strings.Contains(version, "-") {
-		url = releases + "/download/beta/manifest.json"
+		url = releases + "/download/beta/" + updateManifest
 	}
 	provider, err := endpoint.New(endpoint.Config{URL: url})
 	if err == nil {
@@ -48,30 +48,19 @@ func (v *Vigil) autoUpdate(publicKey []byte) {
 	v.updatesOn = true
 	v.mu.Unlock()
 
-	next := time.Now()
+	next := time.Now().Round(0)
 	for ; ; time.Sleep(time.Minute) {
 		if v.Status().UpdateReady == "" {
-			if time.Now().Before(next) {
+			if time.Now().Round(0).Before(next) {
 				continue
 			}
-			next = time.Now().Add(time.Hour)
+			next = time.Now().Round(0).Add(time.Hour)
 			if _, err := v.CheckForUpdate(); err != nil {
 				log.Printf("update: %v", err)
 			}
 			continue
 		}
-		set, err := v.store.Settings()
-		if err == nil && set.AutoUpdate && !v.main.IsVisible() && !v.quick.IsVisible() {
-			if err := v.store.Put(relaunchKey, true); err != nil {
-				log.Printf("update: %v", err)
-				continue
-			}
-			if err := v.RestartToUpdate(); err != nil {
-				log.Printf("update restart: %v", err)
-				_ = v.store.Put(relaunchKey, false)
-				time.Sleep(time.Hour)
-			}
-		}
+		v.installUnattended()
 	}
 }
 
@@ -95,7 +84,7 @@ func (v *Vigil) CheckForUpdate() (string, error) {
 	if err != nil || release == nil {
 		return "", err
 	}
-	if err := v.app.Updater.DownloadAndInstall(ctx); err != nil {
+	if err := v.download(ctx, release); err != nil {
 		return "", err
 	}
 	v.mu.Lock()
@@ -103,11 +92,6 @@ func (v *Vigil) CheckForUpdate() (string, error) {
 	v.mu.Unlock()
 	v.app.Event.Emit("changed")
 	return release.Version, nil
-}
-
-// RestartToUpdate applies a downloaded update.
-func (v *Vigil) RestartToUpdate() error {
-	return v.app.Updater.Restart(context.Background())
 }
 
 // relaunchedByUpdate reports, once, that an unattended update restarted us.

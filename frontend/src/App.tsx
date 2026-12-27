@@ -20,6 +20,7 @@ export default function App() {
 
 function Main() {
   const status = useStatus();
+  const [updateProblem, setUpdateProblem] = useState("");
   const [tab, setTab] = useState("day");
   const phone = status?.platform === "android";
   const entry = usePhoneQuickEntry(phone);
@@ -46,8 +47,10 @@ function Main() {
     <main className="mx-auto flex h-dvh max-w-4xl flex-col">
       {status?.updateReady && (
         <div className="bg-accent m-2 flex items-center justify-between rounded-lg p-3 text-sm">
-          <span>Version {status.updateReady} is ready.</span>
-          <Button size="sm" onClick={() => Vigil.RestartToUpdate()}>Restart to update</Button>
+          <span role="status">{updateProblem || `Version ${status.updateReady} is ready.`}</span>
+          <Button size="sm" onClick={() => Vigil.RestartToUpdate().then(() => setUpdateProblem(""), (e) => setUpdateProblem(String(e.message ?? e).replace(/^.*returned an error: /, "")))}>
+            {status.platform === "android" ? "Update" : "Restart to update"}
+          </Button>
         </div>
       )}
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="min-h-0 flex-1">

@@ -3,8 +3,10 @@
 package domain
 
 import (
+	"cmp"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -27,6 +29,33 @@ type Entry struct {
 	Text        string `json:"text"`
 	Conscious   string `json:"conscious"`
 	UpdatedAt   int64  `json:"updatedAt"` // unix milliseconds
+}
+
+// Version is what a slot held before a sync or a later edit replaced it.
+type Version struct {
+	SlotStart  int64  `json:"slotStart"`
+	Text       string `json:"text"`
+	Conscious  string `json:"conscious"`
+	UpdatedAt  int64  `json:"updatedAt"`  // unix milliseconds, when it was written
+	ReplacedAt int64  `json:"replacedAt"` // unix milliseconds
+}
+
+// Lost returns the versions holding a text or an answer that now differs, the
+// latest first. One that was only filled in further has lost nothing.
+func Lost(now Entry, versions []Version) []Version {
+	latest := slices.Clone(versions)
+	slices.SortStableFunc(latest, func(a, b Version) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
+	var out []Version
+	seen := map[[2]string]bool{}
+	for _, v := range latest {
+		key := [2]string{v.Text, v.Conscious}
+		differs := (v.Text != "" && v.Text != now.Text) || (v.Conscious != "" && v.Conscious != now.Conscious)
+		if differs && !seen[key] {
+			seen[key] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // Filled reports whether the entry records anything.

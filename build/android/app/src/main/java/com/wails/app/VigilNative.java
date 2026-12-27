@@ -73,6 +73,9 @@ public final class VigilNative {
                     Activity shown = VigilApp.current;
                     if (shown != null) VigilBars.keyboard(shown);
                     break;
+                case "install":
+                    result = VigilInstaller.install(app, arg);
+                    break;
                 case "openURL":
                     app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(arg))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

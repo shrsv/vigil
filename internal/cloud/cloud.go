@@ -38,12 +38,14 @@ type Secrets interface {
 }
 
 type state struct {
-	Server   string `json:"server"`
-	Email    string `json:"email"`
-	Picture  string `json:"picture"` // a data: address, or ""
-	Token    []byte `json:"token"`   // sealed; empty when signed out
-	Cursor   string `json:"cursor"`
-	LastSync int64  `json:"lastSync"` // unix seconds
+	Server  string `json:"server"`
+	Email   string `json:"email"`
+	Picture string `json:"picture"` // a data: address, or ""
+	Token   []byte `json:"token"`   // sealed; empty when signed out
+	Cursor  string `json:"cursor"`
+	// HistoryCursor is the last replaced version received.
+	HistoryCursor int64 `json:"historyCursor"`
+	LastSync      int64 `json:"lastSync"` // unix seconds
 	// Owner is the account this computer's entries were synced to.
 	Owner string `json:"owner"`
 	// SettingsSent is the stamp of the settings the server already has, or
@@ -68,6 +70,8 @@ type Status struct {
 	SignedIn  bool   `json:"signedIn"`
 	SigningIn bool   `json:"signingIn"`
 	LastSync  int64  `json:"lastSync"`
+	Syncing   bool   `json:"syncing"`
+	Waiting   int    `json:"waiting"` // entries not yet sent
 	Error     string `json:"error"`
 }
 
@@ -81,6 +85,8 @@ type Client struct {
 	mu        sync.Mutex // one sync, sign-in or sign-out writes state at a time
 	view      sync.Mutex // guards the fields below
 	signingIn bool
+	syncing   bool
+	onChange  func()
 	lastError string
 	// The sign-in waiting for its link, see SignInByLink.
 	linked     chan error
@@ -96,6 +102,23 @@ func (c *Client) load() (state, error) {
 	return s, err
 }
 
+// OnChange sets what to call when a sync starts and ends.
+func (c *Client) OnChange(f func()) {
+	c.view.Lock()
+	defer c.view.Unlock()
+	c.onChange = f
+}
+
+func (c *Client) setSyncing(on bool) {
+	c.view.Lock()
+	c.syncing = on
+	f := c.onChange
+	c.view.Unlock()
+	if f != nil {
+		f()
+	}
+}
+
 func (c *Client) setError(err error) {
 	c.view.Lock()
 	defer c.view.Unlock()
@@ -107,11 +130,15 @@ func (c *Client) setError(err error) {
 
 func (c *Client) Status() (Status, error) {
 	s, err := c.load()
+	waiting := 0
+	if err == nil && len(s.Token) > 0 {
+		waiting, err = c.Store.Waiting()
+	}
 	c.view.Lock()
 	defer c.view.Unlock()
 	return Status{
 		Server: s.Server, Email: s.Email, Picture: s.Picture, SignedIn: len(s.Token) > 0, SigningIn: c.signingIn,
-		LastSync: s.LastSync, Error: c.lastError,
+		LastSync: s.LastSync, Syncing: c.syncing, Waiting: waiting, Error: c.lastError,
 	}, err
 }
 
@@ -241,7 +268,7 @@ func (c *Client) finishSignIn(ctx context.Context, server, code, verifier string
 	if err := c.Store.ResendAll(); err != nil {
 		return err
 	}
-	s.Server, s.Email, s.Owner, s.Token, s.Cursor = server, session.Email, session.Email, sealed, ""
+	s.Server, s.Email, s.Owner, s.Token, s.Cursor, s.HistoryCursor = server, session.Email, session.Email, sealed, "", 0
 	s.Picture = picture
 	s.SettingsSent = adoptSettings
 	return c.Store.Put(stateKey, s)
@@ -354,7 +381,7 @@ func (c *Client) signOut(ctx context.Context) error {
 		// Best effort: signing out must work offline.
 		_ = c.call(ctx, http.MethodPost, s.Server+"/auth/logout", string(token), struct{}{}, nil)
 	}
-	s.Token, s.Email, s.Picture, s.Cursor, s.LastSync = nil, "", "", "", 0
+	s.Token, s.Email, s.Picture, s.Cursor, s.HistoryCursor, s.LastSync = nil, "", "", "", 0, 0
 	c.setError(nil)
 	return c.Store.Put(stateKey, s)
 }
@@ -368,7 +395,9 @@ func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
 	if err != nil || len(s.Token) == 0 {
 		return false, err
 	}
-	defer func() { c.setError(err) }()
+	c.setSyncing(true)
+	// The error is noted first, so that it is there when the end is reported.
+	defer func() { c.setError(err); c.setSyncing(false) }()
 	token, err := c.Secrets.Open(s.Token)
 	if err != nil {
 		return false, fmt.Errorf("reading the saved sign-in: %w", err)
@@ -384,8 +413,11 @@ func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
 			Changes  []domain.Entry `json:"changes"`
 			More     bool           `json:"more"`
 			Settings *settingsDoc   `json:"settings"`
+			// Absent from older servers.
+			History       []domain.Version `json:"history"`
+			HistoryCursor int64            `json:"historyCursor"`
 		}
-		body := map[string]any{"cursor": s.Cursor, "changes": append([]domain.Entry{}, sent...)}
+		body := map[string]any{"cursor": s.Cursor, "historyAfter": s.HistoryCursor, "changes": append([]domain.Entry{}, sent...)}
 		data, stamp, err := c.Store.SettingsDoc()
 		if err != nil {
 			return changed, err
@@ -407,6 +439,12 @@ func (c *Client) Sync(ctx context.Context) (changed bool, err error) {
 			return changed, err
 		}
 		changed = changed || applied
+		added, err := c.Store.AddHistory(res.History)
+		if err != nil {
+			return changed, err
+		}
+		changed = changed || added
+		s.HistoryCursor = max(s.HistoryCursor, res.HistoryCursor)
 		// A change saved while the request was in flight is newer than the
 		// server's copy, and goes out next time.
 		again := false

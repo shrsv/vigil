@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Events } from "@wailsio/runtime";
-import { UserRound } from "lucide-react";
+import { Check, CloudUpload, RefreshCw, TriangleAlert, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,7 +16,9 @@ function useSync() {
   useEffect(() => {
     const load = () => Vigil.SyncStatus().then(setSync).catch((e) => setMessage(String(e.message ?? e)));
     load();
-    return Events.On("sync", load);
+    // "changed" covers an edit that is now waiting to be sent.
+    const offs = [Events.On("sync", load), Events.On("changed", load)];
+    return () => offs.forEach((off) => off());
   }, []);
 
   const run = (action: PromiseLike<unknown>) => {
@@ -43,12 +45,66 @@ function Avatar({ email, picture, className = "size-8" }: { email?: string; pict
   );
 }
 
+const clock = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** Stays on for long enough to be seen: most syncs take a blink. */
+function useLingering(on: boolean) {
+  const [shown, setShown] = useState(on);
+  useEffect(() => {
+    if (on) return setShown(true);
+    const timer = setTimeout(() => setShown(false), 800);
+    return () => clearTimeout(timer);
+  }, [on]);
+  return on || shown;
+}
+
+/** What sync is doing, in words. */
+function describe(sync: Status, error: string | undefined, syncing: boolean) {
+  if (syncing) return "Syncing…";
+  const waiting = sync.waiting > 0 ? `${sync.waiting} not yet synced` : "";
+  if (error) return ["Sync failed", waiting].filter(Boolean).join(" · ");
+  if (waiting) return waiting;
+  return sync.lastSync ? `Synced ${clock(sync.lastSync)}` : "Not synced yet";
+}
+
+/** The state of sync at a glance. Pressing it syncs now. */
+export function SyncBadge() {
+  const { sync, run, error } = useSync();
+  const [asked, setAsked] = useState(false);
+  const syncing = useLingering(!!sync?.syncing || asked);
+  // Signed out of a server that was in use: say so, rather than go quiet.
+  if (!sync || (!sync.signedIn && !sync.error)) return null;
+  const failed = !syncing && (!!error || !sync.signedIn);
+  const Icon = syncing ? RefreshCw : failed ? TriangleAlert : sync.waiting > 0 ? CloudUpload : Check;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      title={error || "Sync now"}
+      aria-live="polite"
+      className={`h-5 gap-1 rounded-full px-2 text-xs font-medium [&_svg]:size-3! ${failed ? "text-destructive" : "text-muted-foreground"}`}
+      onClick={() => {
+        if (!sync.signedIn) return;
+        setAsked(true);
+        run(Vigil.SyncNow().finally(() => setAsked(false)));
+      }}
+    >
+      <Icon className={syncing ? "animate-spin" : ""} />
+      {sync.signedIn ? describe(sync, error, syncing) : "Not syncing: sign in again"}
+    </Button>
+  );
+}
+
 /** Who is signed in, with sign-in, sync and sign-out. */
 export function SyncPanel() {
   const { sync, setSync, run, error } = useSync();
   const [server, setServer] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const syncingShown = useLingering(!!sync?.syncing);
   if (!sync) return null;
   const address = server ?? sync.server;
+  const syncing = syncingShown || asked;
 
   return (
     <div className="space-y-3 text-sm">
@@ -80,10 +136,27 @@ export function SyncPanel() {
         />
       </label>
 
+      {sync.signedIn && (
+        <p className="text-muted-foreground text-xs" role="status">
+          {describe(sync, error, syncing)}
+        </p>
+      )}
+
       <div className="flex gap-2">
         {sync.signedIn ? (
           <>
-            <Button type="button" variant="outline" onClick={() => run(Vigil.SyncNow())}>Sync now</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={syncing}
+              onClick={() => {
+                setAsked(true);
+                run(Vigil.SyncNow().finally(() => setAsked(false)));
+              }}
+            >
+              <RefreshCw className={syncing ? "animate-spin" : ""} />
+              {syncing ? "Syncing…" : "Sync now"}
+            </Button>
             <Button type="button" variant="ghost" onClick={() => run(Vigil.SignOut())}>Sign out</Button>
           </>
         ) : (

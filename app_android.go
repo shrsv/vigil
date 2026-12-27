@@ -3,14 +3,19 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/shrsv/vigil/internal/domain"
 	"github.com/shrsv/vigil/internal/mobile"
+	"github.com/shrsv/vigil/internal/update"
 )
 
 // The phone app has one window, and no tray, shortcut or notification service:
@@ -54,9 +59,11 @@ func (v *Vigil) newWindows(bool) {
 	v.main = v.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "main", Title: "Vigil", URL: "/"})
 }
 
-func (v *Vigil) start([]byte) {
+func (v *Vigil) start(publicKey []byte) {
+	releaseKey = publicKey
 	running.Store(v)
 	go v.syncLoop()
+	go v.autoUpdate(publicKey)
 	v.platformChanged()
 	hostCall("askPermission", "")
 }
@@ -142,3 +149,41 @@ func (v *Vigil) Phone() (Phone, error) {
 // OpenPhoneSetting opens the system page for "notifications", "alarms",
 // "battery" or "autostart".
 func (v *Vigil) OpenPhoneSetting(name string) { hostCall("openSetting", name) }
+
+// updateManifest lists the APK of a release.
+const updateManifest = "manifest-android.json"
+
+// RestartToUpdate hands the downloaded APK to Android, which closes Vigil to
+// install it. The updater must not replace anything itself here.
+func (v *Vigil) RestartToUpdate() error {
+	path, _ := downloaded.Load().(string)
+	if path == "" {
+		return errors.New("no update has been downloaded")
+	}
+	if problem := hostCall("install", path); problem != "" {
+		return errors.New(problem)
+	}
+	return nil
+}
+
+// installUnattended does nothing: the phone updates when asked to.
+func (v *Vigil) installUnattended() {}
+
+var (
+	releaseKey []byte       // what releases must be signed with
+	downloaded atomic.Value // the APK waiting to be installed
+)
+
+// download saves the APK of a release, having checked its signature.
+func (v *Vigil) download(ctx context.Context, release *updater.Release) error {
+	address, _ := release.Metadata["endpoint.artifact.url"].(string)
+	if release.Verification == nil {
+		return errors.New("update: the release is not signed")
+	}
+	path := filepath.Join(os.TempDir(), "vigil-update.apk")
+	if err := update.Fetch(ctx, address, path, release.Verification.Signature, releaseKey); err != nil {
+		return err
+	}
+	downloaded.Store(path)
+	return nil
+}

@@ -86,6 +86,22 @@ export function Settings({ status }: { status: Status | null }) {
       (e) => setMessage(String(e.message ?? e)),
     );
 
+  const checkForUpdates = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => {
+        setMessage("Checking…");
+        Vigil.CheckForUpdate().then(
+          (found) => setMessage(found ? `Version ${found} is ready.` : "You have the latest version."),
+          (e) => setMessage(String(e.message ?? e)),
+        );
+      }}
+    >
+      Check for updates
+    </Button>
+  );
+
   return (
     <form
       className="mx-auto max-w-xl space-y-4 pb-4"
@@ -182,20 +198,10 @@ export function Settings({ status }: { status: Status | null }) {
         <Field label="Install updates" hint="Restarts into a new version while Vigil's windows are closed.">
           <Switch checked={values.autoUpdate} onCheckedChange={(v: boolean) => set({ autoUpdate: v })} />
         </Field>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setMessage("Checking…");
-            Vigil.CheckForUpdate().then(
-              (found) => setMessage(found ? `Version ${found} is ready.` : "You have the latest version."),
-              (e) => setMessage(String(e.message ?? e)),
-            );
-          }}
-        >
-          Check for updates
-        </Button>
+        {checkForUpdates}
       </Section>}
+
+      {phone && <Section title="Updates">{checkForUpdates}</Section>}
 
       {!phone && <Data />}
 

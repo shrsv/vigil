@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/shrsv/vigil/internal/domain"
 )
@@ -63,6 +64,48 @@ func (s *Store) Synced(sent, received []domain.Entry) (bool, error) {
 	return changed, tx.Commit()
 }
 
+// AddHistory keeps the replaced versions the server reports, and says whether
+// any was new.
+func (s *Store) AddHistory(versions []domain.Version) (bool, error) {
+	added := false
+	for _, v := range versions {
+		res, err := s.db.Exec(`INSERT OR IGNORE INTO history (slot_start, text, conscious, updated_at, replaced_at)
+			VALUES (?, ?, ?, ?, ?)`, v.SlotStart, v.Text, v.Conscious, v.UpdatedAt, v.ReplacedAt)
+		if err != nil {
+			return added, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			added = true
+		}
+	}
+	return added, nil
+}
+
+// History returns the replaced versions with from <= slot_start < to, by slot.
+func (s *Store) History(from, to time.Time) (map[int64][]domain.Version, error) {
+	rows, err := s.db.Query(`SELECT slot_start, text, conscious, updated_at, replaced_at
+		FROM history WHERE slot_start >= ? AND slot_start < ?`, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]domain.Version{}
+	for rows.Next() {
+		var v domain.Version
+		if err := rows.Scan(&v.SlotStart, &v.Text, &v.Conscious, &v.UpdatedAt, &v.ReplacedAt); err != nil {
+			return nil, err
+		}
+		out[v.SlotStart] = append(out[v.SlotStart], v)
+	}
+	return out, rows.Err()
+}
+
+// Waiting counts the entries not yet sent.
+func (s *Store) Waiting() (n int, err error) {
+	err = s.db.QueryRow(`SELECT COUNT(*) FROM entries WHERE dirty = 1`).Scan(&n)
+	return n, err
+}
+
 // ResendAll marks every entry to be sent again, for a new sign-in.
 func (s *Store) ResendAll() error {
 	_, err := s.db.Exec(`UPDATE entries SET dirty = 1`)
@@ -72,7 +115,7 @@ func (s *Store) ResendAll() error {
 // DeleteEntries removes every entry, and rewrites the database so the text does
 // not linger in free pages.
 func (s *Store) DeleteEntries() error {
-	for _, q := range []string{`DELETE FROM entries`, `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`} {
+	for _, q := range []string{`DELETE FROM entries`, `DELETE FROM history`, `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`} {
 		if _, err := s.db.Exec(q); err != nil {
 			return err
 		}

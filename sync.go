@@ -12,18 +12,17 @@ import (
 // defaultServer is the address offered before the user chooses one.
 const defaultServer = "https://vigil.cachedthoughts.workers.dev"
 
-// syncLoop syncs once per slot length, and at once when asked (at start and
-// after signing in).
+// syncEvery is how often changes made elsewhere are looked for.
+const syncEvery = time.Minute
+
+// syncLoop syncs every minute, and soon after being asked: at start, after
+// signing in, after an edit and when a window opens.
 func (v *Vigil) syncLoop() {
 	var last time.Time // zero, so the first pass syncs
-	tick := time.NewTicker(30 * time.Second)
+	tick := time.NewTicker(15 * time.Second)
 	for {
-		every := 15 * time.Minute
-		if set, err := v.store.Settings(); err == nil {
-			every = time.Duration(set.SlotMinutes) * time.Minute
-		}
 		// Round(0) drops the monotonic reading, so time asleep counts.
-		if now := time.Now().Round(0); now.Sub(last) >= every {
+		if now := time.Now().Round(0); now.Sub(last) >= syncEvery {
 			last = now
 			if err := v.SyncNow(); err != nil {
 				log.Printf("sync: %v", err)
@@ -32,6 +31,12 @@ func (v *Vigil) syncLoop() {
 		select {
 		case <-tick.C:
 		case <-v.syncSoon:
+			// Edits come in bursts, such as filling several slots.
+			time.Sleep(time.Second)
+			select {
+			case <-v.syncSoon:
+			default:
+			}
 			last = time.Time{}
 		}
 	}
@@ -58,7 +63,6 @@ func (v *Vigil) SyncNow() error {
 		}
 		v.changed()
 	}
-	v.app.Event.Emit("sync")
 	return err
 }
 

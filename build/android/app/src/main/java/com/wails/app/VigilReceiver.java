@@ -11,11 +11,16 @@ import org.json.JSONObject;
 public class VigilReceiver extends BroadcastReceiver {
     static final String ALARM = "com.cachedthoughts.vigil.ALARM";
     static final String ANSWER = "com.cachedthoughts.vigil.ANSWER";
+    static final String INSTALL = "com.cachedthoughts.vigil.INSTALL";
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (action == null) return;
+        if (INSTALL.equals(action)) {
+            VigilInstaller.result(context, intent);
+            return;
+        }
         String event = "refresh";
         String payload = "";
         if (ALARM.equals(action)) {

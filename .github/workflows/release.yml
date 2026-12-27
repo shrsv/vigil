@@ -44,8 +44,62 @@ jobs:
           path: dist-linux/
           if-no-files-found: error
 
+  # Optional: a release goes out without the APK if this fails, or if the
+  # repository has no Android signing key.
+  android:
+    if: vars.VIGIL_SELF_UPDATE != 'off'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      ANDROID_KEY: ${{ secrets.VIGIL_ANDROID_KEYSTORE }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.ANDROID_KEY != ''
+      - uses: actions/setup-go@v5
+        if: env.ANDROID_KEY != ''
+        with:
+          go-version-file: go.mod
+      - name: Load pinned versions
+        if: env.ANDROID_KEY != ''
+        run: grep -v '^#' versions.env >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        if: env.ANDROID_KEY != ''
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-java@v4
+        if: env.ANDROID_KEY != ''
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build and sign the APK
+        if: env.ANDROID_KEY != ''
+        env:
+          ANDROID_PASSWORD: ${{ secrets.VIGIL_ANDROID_PASSWORD }}
+          UPDATE_KEY: ${{ secrets.VIGIL_UPDATE_KEY }}
+        run: |
+          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" >/dev/null
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@$WAILS_VERSION"
+          keys="$RUNNER_TEMP/keys"
+          trap 'rm -rf "$keys"' EXIT
+          (umask 077; mkdir -p "$keys"
+            printf '%s\n' "$ANDROID_KEY" > "$keys/android.keystore.b64"
+            printf '%s' "$ANDROID_PASSWORD" > "$keys/android.password"
+            printf '%s\n' "$UPDATE_KEY" > "$keys/updater.key")
+          # The runner points this at an older NDK.
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          VIGIL_SECRETS_DIR="$keys" ./scripts/release/android.sh
+          VIGIL_UPDATE_KEY="$keys/updater.key" ./scripts/release/android-manifest.sh
+      - uses: actions/upload-artifact@v4
+        if: env.ANDROID_KEY != ''
+        with:
+          name: android
+          path: |
+            dist/vigil-android-arm64.apk
+            dist/manifest-android.json
+          if-no-files-found: error
+
   publish:
-    needs: linux
+    needs: [linux, android]
     if: vars.VIGIL_SELF_UPDATE != 'off'
     runs-on: windows-latest
     defaults:
@@ -89,6 +143,12 @@ jobs:
           go vet . ./internal/...
           go test ./internal/...
           (cd worker && npm ci && npm run typecheck && npm test)
+      # After packaging, which empties dist/.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: android
+          path: dist
       - name: Smoke test the installer
         shell: pwsh
         run: |
@@ -108,4 +168,4 @@ jobs:
           # follows stable releases too, so beta users are never left behind.
           gh release view beta >/dev/null 2>&1 || gh release create beta --prerelease \
             --title "Beta channel" --notes "Update manifest for beta builds." --target "$GITHUB_SHA"
-          gh release upload beta dist/manifest.json --clobber
+          gh release upload beta dist/manifest*.json --clobber

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
-import { AppWindow, Redo2, Settings, Undo2, X } from "lucide-react";
+import { AppWindow, History, Redo2, Settings, Undo2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SyncBadge } from "@/components/account";
 import { CopyMenu } from "@/components/copy-menu";
 import { DayNav } from "@/components/day-nav";
 import { CHOICES, toDate, toISO, useDay, Vigil, type DayView, type SlotView } from "@/lib/vigil";
@@ -48,6 +49,13 @@ function homeSlot(day: DayView): number | undefined {
   return (slots.find((s) => s.pending) ?? slots.find((s) => s.active) ?? slots[0])?.start;
 }
 
+/** When a version was written; the day too, unless it was today. */
+function written(ms: number) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}
+
 type Edit = { start: number; original: string; draft: string };
 
 export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number }) {
@@ -65,6 +73,7 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
   const [notice, setNotice] = useState("");
   const [calendar, setCalendar] = useState(false);
   const [help, setHelp] = useState(false);
+  const [earlier, setEarlier] = useState<number>(); // the slot whose history is shown
   const [homing, setHoming] = useState(1); // bumped to jump to "now"
   const [center, setCenter] = useState(0);
   const homed = useRef(0);
@@ -391,6 +400,7 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
         <Badge variant="outline">Kind of {day.kindOf} · {percent(day.kindOf)}%</Badge>
         <Badge variant="outline">No {day.no} · {percent(day.no)}%</Badge>
         <Badge>{day.pending} pending</Badge>
+        <SyncBadge />
       </div>
       {error && <p className="text-destructive px-3 pb-1 text-sm">{error}</p>}
 
@@ -440,6 +450,8 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
                 {slot.current && <span className="text-primary block text-[10px] font-bold uppercase">now</span>}
               </span>
               <div role="gridcell" className="min-w-0">
+                <div className="flex items-center gap-1">
+                <div className="min-w-0 flex-1">
                 {editing ? (
                   <Input
                     autoFocus
@@ -469,6 +481,27 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
                     )}
                   </div>
                 )}
+                </div>
+                {!!slot.versions?.length && (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    tabIndex={-1}
+                    aria-label={`Earlier versions of ${slot.end}`}
+                    aria-expanded={earlier === slot.start}
+                    title="Earlier versions"
+                    className="text-muted-foreground aria-expanded:bg-muted"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEarlier(earlier === slot.start ? undefined : slot.start);
+                    }}
+                  >
+                    <History />
+                  </Button>
+                )}
+                </div>
               </div>
               <div role="gridcell" className="flex android:col-start-2 android:pb-1">
                 {CHOICES.map((c, i) => (
@@ -488,6 +521,27 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
                   </Button>
                 ))}
               </div>
+              {earlier === slot.start && !!slot.versions?.length && (
+                <ul aria-label="Earlier versions" className="col-span-full mb-1 space-y-1 border-t pt-1 select-text" onClick={(e) => e.stopPropagation()}>
+                  {slot.versions.map((v) => (
+                    <li key={v.updatedAt + v.text + v.conscious} className="flex items-start gap-2 text-sm">
+                      <span className="text-muted-foreground shrink-0 text-xs leading-5 tabular-nums">{written(v.updatedAt)}</span>
+                      <span className="min-w-0 flex-1 break-words">{v.text || <span className="text-muted-foreground">No text</span>}</span>
+                      <Badge variant="outline">{CHOICES.find((c) => c.value === v.conscious)?.label ?? "No answer"}</Badge>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-5 px-2 text-xs"
+                        title="Make this the current version. Undo brings back the other."
+                        onClick={() => save([slot.start], { text: v.text, conscious: v.conscious })}
+                      >
+                        Use
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           );
         })}

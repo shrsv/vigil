@@ -7,6 +7,7 @@ type Change = { slotStart: number; durationMin: number; text: string; conscious:
 
 export const MAX_CHANGES = 500;
 const PAGE = 500;
+const HISTORY_PAGE = 500;
 const CLOCK_SKEW = 5 * 60_000;
 const CONSCIOUS = new Set(["", "yes", "kind_of", "no"]);
 const COLUMNS = "slot_start AS slotStart, duration_min AS durationMin, text, conscious, updated_at AS updatedAt";
@@ -49,13 +50,19 @@ function parseSettings(raw: unknown, now: number): SettingsDoc | null | undefine
 }
 
 export async function sync(env: Env, req: Request, userId: string) {
-  const body = (await req.json().catch(() => null)) as { cursor?: unknown; changes?: unknown; settings?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as
+    { cursor?: unknown; changes?: unknown; settings?: unknown; historyAfter?: unknown } | null;
   const now = Date.now();
   const changes = parse(body?.changes ?? [], now);
   const cursor = typeof body?.cursor === "string" && body.cursor ? body.cursor : "0:0";
   const match = cursor.match(/^(\d+):(\d+)$/);
   const settings = parseSettings(body?.settings, now);
-  if (!changes || !match || settings === undefined) return fail(400, "invalid sync request");
+  // Apps from before version history send none, and get none.
+  const after = body?.historyAfter;
+  const wantsHistory = after !== undefined;
+  if (!changes || !match || settings === undefined || (wantsHistory && !(Number.isSafeInteger(after) && (after as number) >= 0))) {
+    return fail(400, "invalid sync request");
+  }
   const [rev, slot] = [Number(match[1]), Number(match[2])];
   const incoming = JSON.stringify(changes);
   const db = env.DB;
@@ -113,10 +120,23 @@ export async function sync(env: Env, req: Request, userId: string) {
         .all<Change>()).results
     : [];
 
+  const history = wantsHistory
+    ? (await db
+        .prepare(`SELECT id, ${COLUMNS}, replaced_at AS replacedAt FROM entry_history
+          WHERE user_id = ?1 AND id > ?2 ORDER BY id LIMIT ${HISTORY_PAGE + 1}`)
+        .bind(userId, after)
+        .all<Change & { id: number; replacedAt: number }>()).results
+    : [];
+  const versions = history.slice(0, HISTORY_PAGE);
+
   return json({
+    ...(wantsHistory && {
+      history: versions.map(({ id: _, ...row }) => row),
+      historyCursor: versions.at(-1)?.id ?? after,
+    }),
     cursor: last ? `${last.rev}:${last.slotStart}` : cursor,
     changes: [...current, ...rows.map(({ rev: _, ...row }) => row)],
-    more,
+    more: more || history.length > HISTORY_PAGE,
     settings: await db.prepare("SELECT data, updated_at AS updatedAt FROM settings WHERE user_id = ?1").bind(userId).first<SettingsDoc>(),
   });
 }

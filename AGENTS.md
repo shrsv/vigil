@@ -34,7 +34,7 @@ consciously. Windows first, with a Linux AppImage and an Android app (see `docs/
   `syncLoop`: it drops the monotonic reading, so time asleep counts.
 - **Sync.** Local writes go to SQLite first and set `dirty`. `internal/cloud` pushes dirty rows
   and pulls by cursor. The newest `updated_at` wins for each slot. The Worker keeps the losing
-  version in `entry_history`. Settings sync as one JSON document with its own stamp.
+  version in `entry_history`, and sends it to apps that ask (`historyAfter`). Settings sync as one JSON document with its own stamp.
 - **Compatibility.** Older apps keep syncing, so D1 migrations and the `/v1` API must stay
   compatible with them. To change a settings default, extend `Settings.Upgrade`. If you add a
   setting, set it in `DefaultSettings`, because old saved copies do not have it.
@@ -53,6 +53,9 @@ consciously. Windows first, with a Linux AppImage and an Android app (see `docs/
   never ship it. x86_64 builds do not start, because of SQLite's system calls.
 - Test on the Windows emulator (AVD `vigil`, `-no-window`), driven with Windows `adb.exe`.
   `dumpsys deviceidle force-idle` checks prompts in Doze. It is slow: allow 30 s for a start.
+- Updates: a release carries `manifest-android.json`. The phone downloads and checks the APK
+  itself (`internal/update`; the Wails updater cannot write on Android) and `VigilInstaller`
+  installs it. CI builds the APK only if the `VIGIL_ANDROID_*` Actions secrets exist.
 
 ## Commands
 

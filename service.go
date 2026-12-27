@@ -48,6 +48,8 @@ type SlotView struct {
 	Current   bool   `json:"current"` // the slot now running
 	Ended     bool   `json:"ended"`
 	Pending   bool   `json:"pending"`
+	// Versions are what the slot held before, where something differs.
+	Versions []domain.Version `json:"versions"`
 }
 
 type DayView struct {
@@ -87,6 +89,11 @@ func (v *Vigil) Day(date string) (DayView, error) {
 	if err != nil {
 		return DayView{}, err
 	}
+	midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	history, err := v.store.History(midnight, midnight.AddDate(0, 0, 1))
+	if err != nil {
+		return DayView{}, err
+	}
 	view := DayView{
 		Date:    day.Format(time.DateOnly),
 		Title:   day.Format("Monday, 2 January 2006"),
@@ -105,6 +112,10 @@ func (v *Vigil) Day(date string) (DayView, error) {
 			Conscious: e.Conscious,
 			Current:   !now.Before(start) && now.Before(end),
 			Ended:     !end.After(now),
+		}
+		// A longer entry spans rows; its history belongs to the first.
+		if e.SlotStart == s.Start {
+			s.Versions = domain.Lost(e, history[s.Start])
 		}
 		if s.Active && s.Ended && !e.Filled() {
 			s.Pending = true
@@ -193,6 +204,7 @@ func (v *Vigil) patch(start int64, text, conscious *string) error {
 		return err
 	}
 	v.changed()
+	v.requestSync()
 	return nil
 }
 
@@ -207,6 +219,7 @@ func (v *Vigil) SaveSettings(set domain.Settings) error {
 	}
 	v.applySettings(set)
 	v.changed()
+	v.requestSync()
 	return nil
 }
 

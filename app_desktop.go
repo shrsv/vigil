@@ -8,10 +8,12 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/shrsv/vigil/internal/platform"
 )
@@ -92,6 +94,7 @@ func (v *Vigil) showQuick() { v.showQuickAt(0) }
 // showQuickAt opens Quick Entry ready to write in the slot that starts at
 // start, or on the current slot if start is 0.
 func (v *Vigil) showQuickAt(start int64) {
+	v.requestSync()
 	v.quick.Show()
 	v.quick.Center()
 	v.focus(v.quick)
@@ -108,6 +111,7 @@ func (v *Vigil) OpenMain(tab string) {
 }
 
 func (v *Vigil) openMain(tab string) {
+	v.requestSync()
 	v.main.Show()
 	v.main.Restore()
 	v.focus(v.main)
@@ -147,3 +151,33 @@ func (v *Vigil) signIn(ctx context.Context, server string) error {
 func (v *Vigil) Phone() (Phone, error) { return Phone{}, nil }
 
 func (v *Vigil) OpenPhoneSetting(string) {}
+
+// updateManifest lists the desktop downloads of a release.
+const updateManifest = "manifest.json"
+
+// RestartToUpdate applies a downloaded update.
+func (v *Vigil) RestartToUpdate() error {
+	return v.app.Updater.Restart(context.Background())
+}
+
+// installUnattended applies a waiting update while no window is open.
+func (v *Vigil) installUnattended() {
+	set, err := v.store.Settings()
+	if err != nil || !set.AutoUpdate || v.main.IsVisible() || v.quick.IsVisible() {
+		return
+	}
+	if err := v.store.Put(relaunchKey, true); err != nil {
+		log.Printf("update: %v", err)
+		return
+	}
+	if err := v.RestartToUpdate(); err != nil {
+		log.Printf("update restart: %v", err)
+		_ = v.store.Put(relaunchKey, false)
+		time.Sleep(time.Hour)
+	}
+}
+
+// download fetches a release and stages it for the restart.
+func (v *Vigil) download(ctx context.Context, _ *updater.Release) error {
+	return v.app.Updater.DownloadAndInstall(ctx)
+}

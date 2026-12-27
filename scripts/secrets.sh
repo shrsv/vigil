@@ -2,15 +2,15 @@
 # Vigil's secrets live in ~/.config/vigil-release. This script backs them up,
 # restores them, and hands each service the ones it needs.
 #
-#   push     copy them to GitHub variables, and set the release signing secret
+#   push     copy them to GitHub variables, and set the release signing secrets
 #   pull     restore them on this computer
 #   apply    give the Cloudflare Worker its sign-in secrets
 #   status   show what exists where (names only, never values)
 #
 # The backup is GitHub *variables* on the Vigil repo, because Actions secrets can
-# never be read back. The public cannot read variables; collaborators can, so
-# push refuses to run if anyone but the owner has access. Never print `vars.*`
-# from a workflow: build logs are public.
+# never be read back. The public cannot read variables. Collaborators can, and
+# that is intended: they are the team. Never print `vars.*` from a workflow:
+# build logs are public.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -38,15 +38,13 @@ need_files() {
 
 push() {
   need_files
-  # Two steps, so that a failed lookup stops here instead of reading as "nobody".
-  logins=$(gh api --paginate "repos/$REPO/collaborators" -q '.[].login')
-  others=$(grep -vx "${REPO%/*}" <<<"$logins" || true)
-  [[ -z $others ]] || { echo "others can read $REPO's variables: $others; refusing" >&2; exit 1; }
   for item in "${ITEMS[@]}"; do
     gh variable set "${item#*:}" --repo "$REPO" <"$DIR/${item%:*}"
   done
-  gh secret set VIGIL_UPDATE_KEY --repo "$REPO" <"$DIR/updater.key"
-  echo "backed up to $REPO variables and set its Actions secret"
+  for item in updater.key:VIGIL_UPDATE_KEY android.keystore.b64:VIGIL_ANDROID_KEYSTORE android.password:VIGIL_ANDROID_PASSWORD; do
+    gh secret set "${item#*:}" --repo "$REPO" <"$DIR/${item%:*}"
+  done
+  echo "backed up to $REPO variables and set its Actions secrets"
 }
 
 pull() {

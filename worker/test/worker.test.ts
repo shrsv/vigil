@@ -131,6 +131,21 @@ test("two devices converge and the losing edit is kept", async () => {
   assert.equal((await sync(env, laptop, [], late.cursor)).changes.length, 0);
 });
 
+test("devices that ask get the replaced versions, once", async () => {
+  const env = setup();
+  const laptop = await session(env, "a@example.com");
+  const phone = await session(env, "a@example.com");
+  const ask = async (historyAfter?: number, changes: unknown[] = []) =>
+    (await (await post(env, "/v1/sync", { cursor: "", changes, historyAfter }, phone)).json()) as any;
+
+  await sync(env, laptop, [entry(900, "typed on the laptop", 1000)]);
+  const res = await ask(0, [entry(900, "typed again on the phone", 2000)]);
+  assert.deepEqual(res.history.map((v: any) => [v.slotStart, v.text]), [[900, "typed on the laptop"]]);
+  assert.deepEqual((await ask(res.historyCursor)).history, []);
+  assert.equal((await ask()).history, undefined, "older apps are sent no history");
+  assert.equal((await post(env, "/v1/sync", { historyAfter: -1 }, phone)).status, 400);
+});
+
 test("large histories arrive in pages", async () => {
   const env = setup();
   const t = await session(env, "a@example.com");

@@ -33,6 +33,14 @@ func Open(path string) (*Store, error) {
 			updated_at   INTEGER NOT NULL,
 			dirty        INTEGER NOT NULL DEFAULT 1
 		);
+		CREATE TABLE IF NOT EXISTS history (
+			slot_start  INTEGER NOT NULL,
+			text        TEXT    NOT NULL,
+			conscious   TEXT    NOT NULL,
+			updated_at  INTEGER NOT NULL,
+			replaced_at INTEGER NOT NULL,
+			PRIMARY KEY (slot_start, updated_at, text, conscious)
+		);
 		CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 	`)
 	if err != nil {

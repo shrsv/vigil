@@ -32,7 +32,7 @@ const (
 	logKey  = "alarmLog"
 	logSize = 200
 	// The host has about ten seconds to answer a broadcast.
-	syncTimeout = 6 * time.Second
+	syncTimeout = 4 * time.Second
 )
 
 // Note is one notification. Its tag replaces an earlier one with the same tag.
@@ -90,6 +90,9 @@ func (c Core) Handle(ctx context.Context, now time.Time, event, payload string) 
 		}
 		plan.Cancel = append(plan.Cancel, Tag(a.Slot))
 		if a.Slot > 0 {
+			// Fetch first: an answer must not replace text typed elsewhere
+			// that this phone has not seen.
+			c.sync(ctx)
 			if err := c.Store.PatchSlot(a.Slot, nil, &a.Conscious); err != nil {
 				return plan, err
 			}
