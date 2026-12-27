@@ -94,6 +94,13 @@ It needs an x86_64 desktop from Ubuntu 22.04, Debian 12 or later, and FUSE
 - Your sign-in token is encrypted with a key in the desktop's keyring. On a desktop
   without one, it is kept in the local database, readable only by your user.
 
+### Android (new)
+
+On your phone, download `vigil-android-arm64.apk` from the
+[latest release](https://github.com/shrsv/vigil/releases/latest) and open it.
+Android asks you to allow installs from your browser first. Then allow
+notifications, and check **Settings, On-time prompts**.
+
 ## Use it with your team
 
 Each person has their own account and their own entries. You never see each
@@ -167,7 +174,9 @@ Appearance**.
 **How do I update?**
 You don't have to do anything. Vigil downloads new versions in the background and
 restarts into them while its windows are closed. You can turn that off in
-Settings and use **Restart to update** instead.
+Settings and use **Restart to update** instead. On Android, press **Update**
+when Vigil offers a new version; the first time, Android asks you to let Vigil
+install apps.
 
 **How do I remove it?**
 Uninstall from Windows Settings. Your entries stay in `%APPDATA%\Vigil` until you
@@ -176,8 +185,9 @@ delete that folder.
 **Can I sync between computers?**
 Yes. Sign in with Google from the avatar at the top right. The built-in server is
 by invitation; you can also [run your own](docs/sync.md), a small Cloudflare
-Worker. Vigil syncs once per slot length, and when you press **Sync now**. If two
-computers change the same slot, the later change wins. Your settings sync the
+Worker. Vigil syncs right after each entry, every minute while it runs, and when you
+press **Sync now**. If two devices change the same slot, the later change wins,
+and the history icon on the slot shows the other. Your settings sync the
 same way, and a computer that signs in takes the ones on your account.
 
 **What can the person who runs the server see?**
@@ -189,7 +199,7 @@ Settings, Data. You can delete the entries on this computer or the copy in the
 cloud; each asks you to type DELETE.
 
 **Phone?**
-Not yet. Android is next.
+Android, above. There is no iPhone app.
 
 ## For developers
 
