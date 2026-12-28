@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -72,6 +73,12 @@ type Settings struct {
 	AutoUpdate    bool   `json:"autoUpdate"` // restart into new versions when idle
 	Theme         string `json:"theme"`
 
+	// DollarSlots shows slots as money: Yes is invested and No is lost.
+	DollarSlots bool `json:"dollarSlots"`
+	SlotDollars int  `json:"slotDollars"` // what one slot is worth, in USD
+	// PriceHistory keeps what a slot was worth on earlier days.
+	PriceHistory []PriceChange `json:"priceHistory,omitempty"`
+
 	// Notification wording; see Variables for the {placeholders}.
 	NotifyTitle      string `json:"notifyTitle"`
 	NotifyBody       string `json:"notifyBody"`
@@ -105,6 +112,18 @@ type TraySettings struct {
 	ShowCount    bool   `json:"showCount"`
 }
 
+// MaxSlotDollars keeps a day's total readable.
+const MaxSlotDollars = 1_000_000
+
+// Dollars writes a whole amount of money, such as $1,250.
+func Dollars(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return "$" + s
+}
+
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // The title before it mentioned how the day is going.
@@ -130,6 +149,7 @@ func DefaultSettings() Settings {
 		Sound:         true,
 		AutoUpdate:    true,
 		Theme:         SystemTheme,
+		SlotDollars:   50,
 
 		NotifyTitle:      defaultTitle,
 		NotifyBody:       "",
@@ -158,7 +178,15 @@ func (s Settings) Validate() error {
 		return errors.New("active hours must fit at least one slot within one day")
 	}
 	if s.TargetSlots < 1 {
-		return errors.New("target slots must be at least 1")
+		return errors.New("the daily goal must be at least 1 slot")
+	}
+	if s.SlotDollars < 1 || s.SlotDollars > MaxSlotDollars {
+		return errors.New("a slot must be worth 1 to 1,000,000 dollars")
+	}
+	for _, c := range s.PriceHistory {
+		if c.Dollars < 1 || c.Dollars > MaxSlotDollars {
+			return errors.New("a slot must be worth 1 to 1,000,000 dollars")
+		}
 	}
 	if strings.TrimSpace(s.NotifyTitle) == "" || strings.TrimSpace(s.SummaryTitle) == "" {
 		return errors.New("notification titles cannot be empty")

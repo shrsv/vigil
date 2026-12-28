@@ -141,6 +141,17 @@ other's.
 
 Removing someone signs them out at once. See [how sync works](docs/sync.md).
 
+## DollarSlots
+
+Optional, and off until you turn it on in **Settings → DollarSlots**. Give a slot a price
+($50 unless you change it), and each day shows what you invested (Yes), what you lost (No)
+and what was only Kind of, in slots and in dollars. The answer column then reads
+"Consciously invested?".
+
+Each day keeps the last price set on it, so changing the price never rewrites earlier days,
+and Settings lists how it has changed. Days from before you turned DollarSlots on take the
+first price. A DollarSlot is one recorded slot, even if you change the slot length later.
+
 ## Keyboard
 
 | Key | Does |

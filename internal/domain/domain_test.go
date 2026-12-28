@@ -112,3 +112,70 @@ func TestLastSlotEndingAtMidnightIsAskedAbout(t *testing.T) {
 		t.Fatal("yesterday is over after one slot length")
 	}
 }
+
+func TestDollarSlots(t *testing.T) {
+	s := DefaultSettings()
+	if s.DollarSlots || s.SlotDollars != 50 {
+		t.Fatalf("DollarSlots must be off, at 50: %v %d", s.DollarSlots, s.SlotDollars)
+	}
+	s.SlotDollars = 400
+	entries := []Entry{
+		{SlotStart: at(9, 0).Unix(), DurationMin: 45, Conscious: Yes},
+		{SlotStart: at(9, 45).Unix(), DurationMin: 15, Conscious: No},
+	}
+	v := Values(at(10, 0), s, entries, Slot{Start: at(9, 45), End: at(10, 0)})
+	if v["invested_dollars"] != "$400" || v["lost_dollars"] != "$400" {
+		t.Fatalf("got %s invested, %s lost", v["invested_dollars"], v["lost_dollars"])
+	}
+	for n, want := range map[int]string{0: "$0", 999: "$999", 1000: "$1,000", 96_000_000: "$96,000,000"} {
+		if got := Dollars(n); got != want {
+			t.Errorf("Dollars(%d) = %s, want %s", n, got, want)
+		}
+	}
+	s.SlotDollars = 0
+	if s.Validate() == nil {
+		t.Fatal("a slot worth nothing was accepted")
+	}
+}
+
+func TestPriceHistory(t *testing.T) {
+	s := DefaultSettings()
+	s.RecordPrice(at(9, 0))
+	if len(s.PriceHistory) != 0 {
+		t.Fatal("recorded while off")
+	}
+	day := func(n int) time.Time { return at(9, 0).AddDate(0, 0, n) }
+	set := func(n, dollars int) {
+		s.DollarSlots, s.SlotDollars = true, dollars
+		s.RecordPrice(day(n))
+	}
+	set(0, 50)
+	set(0, 60) // corrected the same day
+	set(3, 100)
+	set(3, 80) // the last of the day counts
+	set(5, 80) // unchanged
+	for n, want := range map[int]int{-30: 60, 0: 60, 2: 60, 3: 80, 9: 80} {
+		if got := s.PriceOn(day(n)); got != want {
+			t.Errorf("day %d: %d, want %d", n, got, want)
+		}
+	}
+	if len(s.PriceHistory) != 2 {
+		t.Fatalf("got %v", s.PriceHistory)
+	}
+	behind := DefaultSettings()
+	behind.MergePrices(s.PriceHistory)
+	if behind.PriceOn(day(1)) != 60 || behind.PriceOn(day(4)) != 80 {
+		t.Fatalf("merged %v", behind.PriceHistory)
+	}
+}
+
+func TestTallyCountsEntries(t *testing.T) {
+	entries := []Entry{
+		{SlotStart: at(9, 0).Unix(), DurationMin: 30, Conscious: Yes},
+		{SlotStart: at(9, 30).Unix(), DurationMin: 15, Conscious: No},
+		{SlotStart: at(9, 0).AddDate(0, 0, -1).Unix(), DurationMin: 15, Conscious: Yes},
+	}
+	if yes, kindOf, no := Tally(at(12, 0), entries); yes != 1 || kindOf != 0 || no != 1 {
+		t.Fatal(yes, kindOf, no)
+	}
+}

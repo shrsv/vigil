@@ -144,6 +144,13 @@ func (s *Store) SaveSettings(v domain.Settings) error {
 	if err := v.Validate(); err != nil {
 		return err
 	}
+	// The history is kept here; what the form sends back may be out of date.
+	previous, err := s.Settings()
+	if err != nil {
+		return err
+	}
+	v.PriceHistory = previous.PriceHistory
+	v.RecordPrice(time.Now())
 	stamp, err := s.nextStamp()
 	if err != nil {
 		return err

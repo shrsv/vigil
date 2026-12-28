@@ -15,14 +15,21 @@ import (
 	"github.com/shrsv/vigil/internal/domain"
 )
 
-var header = []string{"Date", "Time", "What did you do?", "Consciously used?"}
+func header(s domain.Settings) []string {
+	question := "Consciously used?"
+	if s.DollarSlots {
+		question = "Consciously invested?"
+	}
+	return []string{"Date", "Time", "What did you do?", question}
+}
 
 var answers = map[string]string{domain.Yes: "Yes", domain.KindOf: "Kind of", domain.No: "No"}
 
-// Day is one date's rows, without the header.
+// Day is one date's header and rows.
 type Day struct {
-	Date string
-	Rows [][]string
+	Date   string
+	Header []string
+	Rows   [][]string
 }
 
 // Days lays out each day that has something recorded: every slot of the active
@@ -69,7 +76,7 @@ func Days(entries []domain.Entry, s domain.Settings, loc *time.Location) []Day {
 			}
 		}
 		slices.SortStableFunc(rows, func(a, b row) int { return a.start.Compare(b.start) })
-		d := Day{Date: date}
+		d := Day{Date: date, Header: header(s)}
 		for _, r := range rows {
 			d.Rows = append(d.Rows, r.cells)
 		}
@@ -91,7 +98,7 @@ func CSVZip(w io.Writer, days []Day) error {
 			return err
 		}
 		c := csv.NewWriter(f)
-		if err := c.WriteAll(append([][]string{header}, d.Rows...)); err != nil {
+		if err := c.WriteAll(append([][]string{d.Header}, d.Rows...)); err != nil {
 			return err
 		}
 	}
@@ -125,7 +132,7 @@ func XLSX(w io.Writer, days []Day) error {
 		fmt.Fprintf(&links, `<Relationship Id="rId%d" Type="%s/worksheet" Target="worksheets/sheet%d.xml"/>`, n, rels, n)
 
 		var rows strings.Builder
-		for r, cells := range append([][]string{header}, d.Rows...) {
+		for r, cells := range append([][]string{d.Header}, d.Rows...) {
 			style := 0
 			if r == 0 {
 				style = 1

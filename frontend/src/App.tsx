@@ -22,6 +22,12 @@ function Main() {
   const status = useStatus();
   const [updateProblem, setUpdateProblem] = useState("");
   const [tab, setTab] = useState("day");
+  // Settings stays around once opened, so that a look at the day loses no edits.
+  const [visited, setVisited] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  useEffect(() => {
+    if (tab === "settings") setVisited(true);
+  }, [tab]);
   const phone = status?.platform === "android";
   const entry = usePhoneQuickEntry(phone);
 
@@ -59,15 +65,18 @@ function Main() {
           <span className="mr-auto text-lg font-semibold tracking-tight">Vigil</span>
           <TabsList>
             <TabsTrigger value="day">Day</TabsTrigger>
-            <TabsTrigger value="settings">Settings</TabsTrigger>
+            <TabsTrigger value="settings">
+              Settings
+              {unsaved && <span className="size-2 rounded-full bg-amber-500" role="img" aria-label="unsaved changes" />}
+            </TabsTrigger>
           </TabsList>
           <AccountMenu />
         </header>
         <TabsContent value="day" className="flex min-h-0 flex-col">
           <DayBoard quick={false} />
         </TabsContent>
-        <TabsContent value="settings" className="min-h-0 overflow-y-auto px-3">
-          <Settings status={status} />
+        <TabsContent value="settings" keepMounted={visited} className="min-h-0 overflow-y-auto px-3">
+          <Settings status={status} onUnsaved={setUnsaved} />
         </TabsContent>
       </Tabs>
     </main>

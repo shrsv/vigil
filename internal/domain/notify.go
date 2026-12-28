@@ -28,13 +28,15 @@ var Variables = []Variable{
 	{"yes", "Number of Yes today"},
 	{"kindof", "Number of Kind of today"},
 	{"no", "Number of No today"},
+	{"invested_dollars", "Dollars invested today: Yes, at your price per slot"},
+	{"lost_dollars", "Dollars lost today: No, at your price per slot"},
 	{"filled", "Slots filled in today"},
 	{"pending", "Slots waiting to be filled in"},
 	{"elapsed", "Slots that have ended"},
 	{"left", "Slots still to come"},
 	{"total", "Slots in your day"},
-	{"target", "Your target number of Yes"},
-	{"target_progress", "Yes as a share of the target"},
+	{"target", "Your daily goal of Yes slots"},
+	{"target_progress", "Yes as a share of your daily goal"},
 	{"streak", "Yes answers in a row, most recent first"},
 	{"last", "The last thing you wrote today"},
 }
@@ -78,6 +80,7 @@ func Values(now time.Time, s Settings, entries []Entry, slot Slot) map[string]st
 			streak = 0
 		}
 	}
+	invested, _, lost := Tally(day, entries)
 	share := func(n float64, of int) string {
 		if of == 0 {
 			return "0%"
@@ -104,7 +107,9 @@ func Values(now time.Time, s Settings, entries []Entry, slot Slot) map[string]st
 		"miss_rate":   share(float64(missed), scored),
 		"fill_rate":   share(float64(scored-missed), scored),
 		"yes":         n(yes), "kindof": n(kindOf), "no": n(no),
-		"filled": n(filled), "pending": n(len(Pending(now, s, entries))),
+		"invested_dollars": Dollars(invested * s.PriceOn(day)),
+		"lost_dollars":     Dollars(lost * s.PriceOn(day)),
+		"filled":           n(filled), "pending": n(len(Pending(now, s, entries))),
 		"elapsed": n(elapsed), "left": n(left), "total": n(len(all)),
 		"target": n(s.TargetSlots), "target_progress": share(float64(yes), s.TargetSlots),
 		"streak": n(streak), "last": last,

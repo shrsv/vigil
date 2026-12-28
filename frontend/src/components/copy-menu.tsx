@@ -14,10 +14,11 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: (message: string) => void;
+  invested: boolean; // DollarSlots words the last column
 };
 
 /** Copies the selected slots. The last format used has focus, so Enter repeats it. */
-export function CopyMenu({ date, slots, open, onOpenChange, onDone }: Props) {
+export function CopyMenu({ date, slots, open, onOpenChange, onDone, invested }: Props) {
   const [skipEmpty, setSkipEmpty] = useState(false);
   const last = (localStorage.getItem(REMEMBERED) as Format) || "markdown";
   const preferred = useRef<HTMLButtonElement>(null);
@@ -32,7 +33,7 @@ export function CopyMenu({ date, slots, open, onOpenChange, onDone }: Props) {
   const copy = (format: Format) => {
     localStorage.setItem(REMEMBERED, format);
     onOpenChange(false);
-    Clipboard.SetText(formatSlots(format, date, rows)).then(
+    Clipboard.SetText(formatSlots(format, date, rows, invested)).then(
       () => onDone(`Copied ${rows.length} ${rows.length === 1 ? "slot" : "slots"}`),
       (e) => onDone(`Not copied: ${e.message ?? e}`),
     );

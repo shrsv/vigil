@@ -53,15 +53,21 @@ type SlotView struct {
 }
 
 type DayView struct {
-	Date    string     `json:"date"` // 2006-01-02
-	Title   string     `json:"title"`
-	IsToday bool       `json:"isToday"`
-	Slots   []SlotView `json:"slots"`
-	Pending int        `json:"pending"`
-	Yes     int        `json:"yes"`
-	KindOf  int        `json:"kindOf"`
-	No      int        `json:"no"`
-	Target  int        `json:"target"`
+	Date        string     `json:"date"` // 2006-01-02
+	Title       string     `json:"title"`
+	IsToday     bool       `json:"isToday"`
+	Slots       []SlotView `json:"slots"`
+	Pending     int        `json:"pending"`
+	Yes         int        `json:"yes"`
+	KindOf      int        `json:"kindOf"`
+	No          int        `json:"no"`
+	Target      int        `json:"target"`
+	DollarSlots bool       `json:"dollarSlots"`
+	SlotDollars int        `json:"slotDollars"` // what a slot was worth that day
+	// The day's DollarSlots, which count entries rather than rows.
+	Invested int `json:"invested"`
+	Lost     int `json:"lost"`
+	Unsure   int `json:"unsure"` // Kind of
 }
 
 type Status struct {
@@ -100,7 +106,11 @@ func (v *Vigil) Day(date string) (DayView, error) {
 		IsToday: day.Format(time.DateOnly) == now.Format(time.DateOnly),
 		Target:  set.TargetSlots,
 		Slots:   []SlotView{},
+
+		DollarSlots: set.DollarSlots,
+		SlotDollars: set.PriceOn(day),
 	}
+	view.Invested, view.Unsure, view.Lost = domain.Tally(day, entries)
 	shown := map[int64]bool{}
 	add := func(start, end time.Time, active bool, e domain.Entry) {
 		s := SlotView{
@@ -294,6 +304,7 @@ func (v *Vigil) TestNotification(set domain.Settings) error {
 	if err := set.Validate(); err != nil {
 		return err
 	}
+	set.RecordPrice(time.Now())
 	v.registerActions(set)
 	return v.sendPrompt(set, sampleSlot(set), testSlot)
 }
@@ -319,6 +330,7 @@ func (v *Vigil) Preview(set domain.Settings) (Preview, error) {
 	if set.SlotMinutes < 1 {
 		return Preview{}, errors.New("slot length is not set")
 	}
+	set.RecordPrice(time.Now())
 	values := v.values(set, sampleSlot(set))
 	return Preview{
 		Title:   domain.Render(set.NotifyTitle, values),

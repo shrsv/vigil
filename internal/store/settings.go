@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"reflect"
 	"time"
 )
 
@@ -45,17 +46,20 @@ func (s *Store) ApplySettings(data string, stamp int64) (bool, error) {
 		return false, err
 	}
 	after := before
+	after.PriceHistory = nil // or decoding would write into before's
 	if json.Unmarshal([]byte(data), &after) != nil {
 		return false, nil
 	}
 	after.Upgrade()
+	after.MergePrices(before.PriceHistory)
+	after.RecordPrice(time.Now())
 	if after.Validate() != nil {
 		return false, nil
 	}
 	if err := s.writeSettings(after, stamp); err != nil {
 		return false, err
 	}
-	return after != before, nil
+	return !reflect.DeepEqual(after, before), nil
 }
 
 // nextStamp is later than the previous one even if the clock went backwards.

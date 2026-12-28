@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { SyncBadge } from "@/components/account";
 import { CopyMenu } from "@/components/copy-menu";
 import { DayNav } from "@/components/day-nav";
-import { CHOICES, toDate, toISO, useDay, Vigil, type DayView, type SlotView } from "@/lib/vigil";
+import { CHOICES, dollars, toDate, toISO, useDay, Vigil, type DayView, type SlotView } from "@/lib/vigil";
 import { useHistory } from "@/lib/history";
 
 // On a phone the answers go under the text.
@@ -54,6 +54,32 @@ function written(ms: number) {
   const d = new Date(ms);
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}
+
+/** The day's slots as money: what was invested and what was lost. */
+function DollarSlots({ day }: { day: DayView }) {
+  const slots = (n: number) => `${n} ${n === 1 ? "DollarSlot" : "DollarSlots"}`;
+  const tiles = [
+    { label: "Invested", count: day.invested, color: "text-emerald-600 dark:text-emerald-400" },
+    { label: "Lost", count: day.lost, color: "text-rose-600 dark:text-rose-400" },
+    { label: "Kind of", count: day.unsure, color: "text-amber-600 dark:text-amber-400" },
+  ];
+  return (
+    <section aria-label="DollarSlots" className="mx-2 mb-2">
+      <dl className="grid grid-cols-3 gap-2">
+        {tiles.map((t) => (
+          <div key={t.label} className="rounded-xl border px-3 py-1.5">
+            <dt className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">{t.label}</dt>
+            <dd className={`text-2xl font-bold tabular-nums android:text-xl ${t.color}`}>{dollars(t.count * day.slotDollars)}</dd>
+            <dd className="text-muted-foreground text-xs">{slots(t.count)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-muted-foreground mt-1 px-1 text-xs">
+        Daily goal: {day.invested} of {day.target} slots invested ({dollars(day.invested * day.slotDollars)} of {dollars(day.target * day.slotDollars)}) · 1 DollarSlot = {dollars(day.slotDollars)}
+      </p>
+    </section>
+  );
 }
 
 type Edit = { start: number; original: string; draft: string };
@@ -405,19 +431,24 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
         <div className="mr-auto [--wails-draggable:no-drag]">
           <DayNav day={day} open={calendar} onOpenChange={setCalendar} onStep={stepDay} onPick={goDate} onNow={goNow} />
         </div>
-        <Badge variant="outline">Yes {day.yes} · {percent(day.yes)}%</Badge>
-        <Badge variant="outline">Kind of {day.kindOf} · {percent(day.kindOf)}%</Badge>
-        <Badge variant="outline">No {day.no} · {percent(day.no)}%</Badge>
+        {!day.dollarSlots && (
+          <>
+            <Badge variant="outline">Yes {day.yes} · {percent(day.yes)}%</Badge>
+            <Badge variant="outline">Kind of {day.kindOf} · {percent(day.kindOf)}%</Badge>
+            <Badge variant="outline">No {day.no} · {percent(day.no)}%</Badge>
+          </>
+        )}
         <Badge>{day.pending} pending</Badge>
         <SyncBadge />
       </div>
+      {day.dollarSlots && <DollarSlots day={day} />}
       {error && <p className="text-destructive px-3 pb-1 text-sm">{error}</p>}
 
       <div role="grid" aria-label={day.title} className="mx-2 min-h-0 flex-1 overflow-y-auto rounded-xl border">
         <div role="row" className={`${COLUMNS} bg-muted sticky top-0 z-10 border-b py-2 text-xs font-semibold tracking-wide uppercase`}>
           <span role="columnheader">Time</span>
           <span role="columnheader">What did you do?</span>
-          <span role="columnheader" className="android:hidden">Consciously used?</span>
+          <span role="columnheader" className="android:hidden">Consciously {day.dollarSlots ? "invested" : "used"}?</span>
         </div>
         {slots.map((slot) => {
           const here = slot.start === cursor;
@@ -596,6 +627,7 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
           open={copying}
           onOpenChange={setCopying}
           onDone={setNotice}
+          invested={day.dollarSlots}
         /></span>
       </div>
 

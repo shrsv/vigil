@@ -26,7 +26,7 @@ export function NotificationWording({ values, set }: { values: Settings; set: (p
   }, []);
   useEffect(() => {
     Vigil.Preview(values).then(setPreview).catch(console.error);
-  }, [values.notifyTitle, values.notifyBody, values.summaryTitle, values.slotMinutes, values.dayStartMin, values.dayEndMin, values.targetSlots]);
+  }, [values.notifyTitle, values.notifyBody, values.summaryTitle, values.slotMinutes, values.dayStartMin, values.dayEndMin, values.targetSlots, values.slotDollars]);
 
   const insert = (name: string) => {
     const key = last.current;

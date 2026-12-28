@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"reflect"
 	"time"
 
 	"github.com/shrsv/vigil/internal/cloud"
@@ -57,7 +58,7 @@ func (v *Vigil) SyncNow() error {
 	before, _ := v.store.Settings()
 	changed, err := v.cloud.Sync(ctx)
 	if changed {
-		if after, err := v.store.Settings(); err == nil && after != before {
+		if after, err := v.store.Settings(); err == nil && !reflect.DeepEqual(after, before) {
 			v.applySettings(after)
 			v.app.Event.Emit("settings")
 		}

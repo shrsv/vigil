@@ -14,6 +14,9 @@ export const CHOICES = [
   { value: "no", label: "No", on: "aria-pressed:bg-rose-600 aria-pressed:text-white aria-pressed:hover:bg-rose-600 aria-pressed:hover:text-white dark:aria-pressed:bg-rose-600 dark:aria-pressed:text-white dark:aria-pressed:hover:bg-rose-600 dark:aria-pressed:hover:text-white" },
 ];
 
+const DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+export const dollars = (n: number) => DOLLARS.format(n);
+
 export const toDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d);
