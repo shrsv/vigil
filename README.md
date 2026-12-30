@@ -46,7 +46,7 @@ remembered it.
 - **A glance at the tray** tells you whether you are caught up, and how many slots
   are waiting.
 - **Look back** at any day with the calendar.
-- **Take it with you.** Copy slots as a Markdown table or CSV, or export every day
+- **Take it with you.** Copy slots as a Markdown table, CSV or PNG image, or export every day
   to Excel, one sheet per day.
 - **A nudge with numbers.** Notifications say how the day is going, for example
   "33% success so far today". You choose the wording from 22 variables.
@@ -167,7 +167,7 @@ first price. A DollarSlot is one recorded slot, even if you change the slot leng
 | `t` | Jump to now |
 | `c` | Calendar |
 | `V`, then `j` `k` | Vim-style selection; `y` copies |
-| `Ctrl+C` | Copy the selected slots as a table or CSV |
+| `Ctrl+C` | Copy the selected slots as a table, CSV or picture |
 | `u` or `Ctrl+Z` | Undo |
 | `Ctrl+R`, `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
 | `?` | All shortcuts |

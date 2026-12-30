@@ -4,6 +4,7 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FORMATS, formatSlots, type Format } from "@/lib/export";
+import { drawSlots } from "@/lib/png";
 import type { SlotView } from "@/lib/vigil";
 
 const REMEMBERED = "vigil.copyFormat";
@@ -15,10 +16,11 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   onDone: (message: string) => void;
   invested: boolean; // DollarSlots words the last column
+  slotDollars: number;
 };
 
 /** Copies the selected slots. The last format used has focus, so Enter repeats it. */
-export function CopyMenu({ date, slots, open, onOpenChange, onDone, invested }: Props) {
+export function CopyMenu({ date, slots, open, onOpenChange, onDone, invested, slotDollars }: Props) {
   const [skipEmpty, setSkipEmpty] = useState(false);
   const last = (localStorage.getItem(REMEMBERED) as Format) || "markdown";
   const preferred = useRef<HTMLButtonElement>(null);
@@ -33,7 +35,13 @@ export function CopyMenu({ date, slots, open, onOpenChange, onDone, invested }: 
   const copy = (format: Format) => {
     localStorage.setItem(REMEMBERED, format);
     onOpenChange(false);
-    Clipboard.SetText(formatSlots(format, date, rows, invested)).then(
+    // Wails copies only text. The picture is handed over as a promise because
+    // the clipboard must be written to while the click is still being handled.
+    const written =
+      format === "png"
+        ? navigator.clipboard.write([new ClipboardItem({ "image/png": drawSlots(date, rows, invested ? slotDollars : undefined) })])
+        : Clipboard.SetText(formatSlots(format, date, rows, invested));
+    written.then(
       () => onDone(`Copied ${rows.length} ${rows.length === 1 ? "slot" : "slots"}`),
       (e) => onDone(`Not copied: ${e.message ?? e}`),
     );

@@ -26,7 +26,7 @@ const KEYS: [string, string][] = [
   ["V, then j / k", "Vim-style line selection; y copies, Esc leaves"],
   ["Ctrl + click", "Add or remove one slot"],
   ["Ctrl + A", "Select the whole day, to copy it"],
-  ["Ctrl + C", "Copy the selected slots as a table or CSV"],
+  ["Ctrl + C", "Copy the selected slots as a table, CSV or picture"],
   ["Ctrl + D", "Copy the slot above"],
   ["y / p", "Copy / paste a slot"],
   ["u, Ctrl + Z", "Undo"],
@@ -628,6 +628,7 @@ export function DayBoard({ quick, startAt }: { quick: boolean; startAt?: number 
           onOpenChange={setCopying}
           onDone={setNotice}
           invested={day.dollarSlots}
+          slotDollars={day.slotDollars}
         /></span>
       </div>
 
