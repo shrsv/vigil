@@ -25,10 +25,12 @@ type Vigil struct {
 	store       *store.Store
 	notifier    notifierService
 	main, quick *application.WebviewWindow
-	tray        *tray
-	cloud       *cloud.Client
-	syncSoon    chan struct{}
-	updating    sync.Mutex // one update check at a time
+	// Closed once each window can be shown (desktop only).
+	mainReady, quickReady <-chan struct{}
+	tray                  *tray
+	cloud                 *cloud.Client
+	syncSoon              chan struct{}
+	updating              sync.Mutex // one update check at a time
 
 	mu           sync.Mutex
 	stopTap      func()
@@ -261,6 +263,9 @@ func (v *Vigil) Autostart() (bool, error) {
 	if appImage() != "" {
 		return platform.AutostartFileExists()
 	}
+	if exists, enabled := platform.StartupTask(); exists {
+		return enabled, nil
+	}
 	return v.app.Autostart.IsEnabled()
 }
 
@@ -268,16 +273,46 @@ func (v *Vigil) SetAutostart(on bool) error {
 	if image := appImage(); image != "" {
 		return platform.SetAutostartFile(on, image)
 	}
-	if on {
-		return v.app.Autostart.EnableWithOptions(application.AutostartOptions{Arguments: []string{"--hidden"}})
+	if !on {
+		return errors.Join(platform.RemoveStartupTask(), v.app.Autostart.Disable())
+	}
+	if runtime.GOOS == "windows" {
+		err := v.useStartupTask()
+		if err == nil {
+			return nil
+		}
+		// Some PCs forbid tasks. The Run key is slower but still works.
+		log.Printf("start at login: %v", err)
+	}
+	return v.app.Autostart.EnableWithOptions(application.AutostartOptions{Arguments: []string{"--hidden"}})
+}
+
+// useStartupTask starts Vigil with a logon task in place of the Run key, so
+// that it never starts twice.
+func (v *Vigil) useStartupTask() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if err := platform.SetStartupTask(exe); err != nil {
+		return err
 	}
 	return v.app.Autostart.Disable()
 }
 
-// refreshAutostart follows an AppImage that has been moved or renamed.
+// refreshAutostart follows an AppImage that has been moved or renamed, and
+// moves an older Windows install off the Run key.
 func (v *Vigil) refreshAutostart() {
 	image := appImage()
 	if image == "" {
+		if runtime.GOOS != "windows" || platform.RunEntryDisabled("vigil") {
+			return
+		}
+		if on, err := v.app.Autostart.IsEnabled(); err == nil && on {
+			if err := v.useStartupTask(); err != nil {
+				log.Printf("start at login: %v", err)
+			}
+		}
 		return
 	}
 	if on, err := platform.AutostartFileExists(); err == nil && on {

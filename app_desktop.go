@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -54,6 +55,7 @@ func (v *Vigil) newWindows(hidden bool) {
 		Frameless: true, AlwaysOnTop: true, Hidden: true,
 		URL: "/?view=quick",
 	})
+	v.mainReady, v.quickReady = readySignal(v.main), readySignal(v.quick)
 	// Closing a window keeps the app alive in the tray.
 	for _, w := range []*application.WebviewWindow{v.main, v.quick} {
 		w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
@@ -91,9 +93,39 @@ func (v *Vigil) HideWindow(quick bool) {
 
 func (v *Vigil) showQuick() { v.showQuickAt(0) }
 
+// whenReady runs show once w's page has loaded. A shortcut, notification or
+// second launch can ask for a window while the app is still starting, and
+// focusing it before its web view exists crashes.
+func whenReady(w *application.WebviewWindow, ready <-chan struct{}, show func()) {
+	select {
+	case <-ready:
+		show()
+	default:
+		log.Printf("window %q is still loading; showing it when ready", w.Name())
+		go func() {
+			<-ready
+			show()
+		}()
+	}
+}
+
+// readySignal is closed when w's page first loads.
+func readySignal(w *application.WebviewWindow) <-chan struct{} {
+	ready := make(chan struct{})
+	var once sync.Once
+	w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		once.Do(func() { close(ready) })
+	})
+	return ready
+}
+
 // showQuickAt opens Quick Entry ready to write in the slot that starts at
 // start, or on the current slot if start is 0.
 func (v *Vigil) showQuickAt(start int64) {
+	whenReady(v.quick, v.quickReady, func() { v.presentQuick(start) })
+}
+
+func (v *Vigil) presentQuick(start int64) {
 	v.requestSync()
 	v.quick.Show()
 	v.quick.Center()
@@ -111,6 +143,10 @@ func (v *Vigil) OpenMain(tab string) {
 }
 
 func (v *Vigil) openMain(tab string) {
+	whenReady(v.main, v.mainReady, func() { v.presentMain(tab) })
+}
+
+func (v *Vigil) presentMain(tab string) {
 	v.requestSync()
 	v.main.Show()
 	v.main.Restore()

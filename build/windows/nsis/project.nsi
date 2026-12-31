@@ -139,6 +139,9 @@ Section "uninstall"
     !insertmacro closeRunning
     ; "Start with Windows", if it was switched on in the app.
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "vigil"
+    ReadEnvStr $0 USERNAME
+    nsExec::Exec 'schtasks /Delete /TN "Vigil ($0)" /F'
+    Pop $0
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
     RMDir /r "$AppData\vigil.exe"

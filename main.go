@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -109,5 +110,9 @@ func openLog() io.Closer {
 		return nothing
 	}
 	log.SetOutput(f)
+	// Without a console, a runtime crash would otherwise leave no trace.
+	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+		log.Printf("crash log: %v", err)
+	}
 	return f
 }

@@ -34,7 +34,7 @@ func (v *Vigil) start(publicKey []byte) {
 		log.Printf("backup shortcut unavailable: %v", err)
 	}
 
-	v.refreshAutostart()
+	go v.refreshAutostart() // may run schtasks, which takes a moment
 	go platform.FollowDarkTheme(application.InvokeSync)
 	go v.schedule()
 	go v.autoUpdate(publicKey)
